@@ -156,6 +156,11 @@ which is kept as `gateway.UnmarshalMessageRaw`.
   crashed the whole program. The fork turns any panic left while decoding
   into an error wrapping `gateway.ErrDecodePanic`, which the transport logs
   before skipping the frame, as it does for any bad frame.
+- **Voice IP discovery resends its request** (`voice/udp_conn.go`) every
+  half second until the answer comes, within the same 5 seconds. UDP can
+  drop the packet; upstream sent it once, so one lost packet cost 5 seconds
+  and then failed the join. `fork_udp_conn_test.go` drops requests on a
+  real socket.
 - **Compressed frames are read straight into the transport's buffer**
   (zstd-stream and zlib-stream), which keeps its storage. Upstream read each
   websocket message into a new slice and then copied it. `fork_transport_test.go`
