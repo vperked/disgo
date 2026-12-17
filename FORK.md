@@ -1,6 +1,7 @@
 # What this fork changes
 
-This is [disgo](https://github.com/disgoorg/disgo) v0.20.0 with
+This is [disgo](https://github.com/disgoorg/disgo) at upstream's master
+commit `1eab7cf` (15 December 2026: v0.20.0 plus 30 fixes and additions) with
 [snowflake](https://github.com/disgoorg/snowflake) v2.0.3 beside it in
 `snowflake/` (both Apache 2.0: `LICENSE`, `snowflake/LICENSE`). `UPSTREAM`
 records the versions. The module paths are unchanged
@@ -12,8 +13,12 @@ Every change is listed here. Files added by the fork start with `fork_`;
 changed spots in upstream files say `Fork:`, apart from the many
 `json.Unmarshal` calls in `discord` and `gateway` that became
 `unmarshal` or `peekType` (step 3 below). The rest is byte for
-byte upstream. In git, the fork is the `fast` branch, on top of upstream's
-v0.20.0 (`04b75e6`).
+byte upstream. In git, the fork is the `master` branch, which has
+upstream's history in it. It started on v0.20.0 (`04b75e6`); upstream's
+master up to `1eab7cf` was merged in since, which brought upstream's own fixes for gateway, voice and rate
+limiter races and deadlocks, reconnects after close, DAVE buffer sizes, 429
+handling, and new fields (message `actor`, audio embeds, checkbox
+components, application event webhooks).
 
 ## Faster decoding, same results
 
@@ -136,26 +141,39 @@ which is kept as `gateway.UnmarshalMessageRaw`.
   request.
 - **Event listeners** (`bot/event_manager.go`): the listener list is copied
   on write, so dispatching reads it without taking a lock. A listener can
-  now add or remove listeners; upstream deadlocked. As before, listeners see
-  one event at a time across all shards. The new opt-in
-  `bot.WithConcurrentDispatch()` lets shards dispatch in parallel, for
-  listeners that are safe for concurrent use.
+  add or remove listeners without a deadlock (upstream fixed the same
+  after v0.20.0 by copying the list on every event). Listeners see one event
+  at a time across all shards, as in v0.20.0; upstream's master now runs
+  them in parallel by default, which listeners written for v0.20.0 aren't
+  ready for. The opt-in `bot.WithConcurrentDispatch()` runs shards in
+  parallel, for listeners that are safe for concurrent use.
 - **No panics on a DM channel where a server channel was expected**
   (`discord.AsGuildChannel`). This applies to `GUILD_CREATE`,
   `CHANNEL_CREATE`, `CHANNEL_UPDATE`, `CHANNEL_DELETE`, `CreateGuildChannel`
   and `GetGuildChannels`. Upstream panicked; the fork returns an error
   wrapping `discord.ErrNotGuildChannel`.
-- **No panics on a component where Discord doesn't allow it**, such as a
-  text display or an action row inside an action row (`discord/component.go`,
-  action rows, sections, containers and labels). Upstream panicked on a type
-  assertion; the fork returns an error wrapping
-  `discord.ErrComponentNotAllowed`.
+- **Components decode through one body each** (`discord/component.go`:
+  action rows, sections, containers and labels), shared by `UnmarshalJSON`
+  and the fork's `UnmarshalJSONFrom`, so the two can't drift apart. A
+  component where Discord doesn't allow it is skipped, as upstream does
+  since v0.20.0.
 - **A frame that would panic is skipped, not fatal**: upstream panics on a
   few payloads Discord shouldn't send, such as a subcommand group mixed with
   plain options. Nothing in the gateway reader recovered, so one such frame
   crashed the whole program. The fork turns any panic left while decoding
   into an error wrapping `gateway.ErrDecodePanic`, which the transport logs
   before skipping the frame, as it does for any bad frame.
+- **A server's first `GUILD_CREATE` doesn't scan the channel cache**
+  (`bot/handlers/guild_handlers.go`). Since v0.20.0, upstream clears
+  everything cached for a server on each `GUILD_CREATE`, so channels deleted
+  while the bot was away don't linger. The fork keeps that, but skips the
+  clear when the server wasn't cached: a server's cached collections are
+  only removed together with it, so there is nothing to clear. Clearing
+  channels scans every cached channel of every server, so upstream's
+  startup grew with the square of the server count: 750 ms for 2,000
+  servers with 30 channels each, against 12 ms in the fork
+  (`fork_guild_handlers_test.go`). Without the guild cache, or for a server
+  its policy refuses, the fork clears as upstream does.
 - **Voice IP discovery resends its request** (`voice/udp_conn.go`) every
   half second until the answer comes, within the same 5 seconds. UDP can
   drop the packet; upstream sent it once, so one lost packet cost 5 seconds
@@ -211,7 +229,7 @@ cover:
 - odd input: key order, capitals, escaped keys, missing or wrong types, and
   broken frames.
 
-It prints `same as upstream disgo v0.20.0` when nothing differs.
+It prints `same as upstream disgo <version>` when nothing differs.
 
 `frames.py` leaves out two inputs Discord never sends, because upstream
 panics on them: a DM channel in `CHANNEL_CREATE` or in a server's channel
@@ -220,11 +238,13 @@ error for both (`fork_decode_test.go`).
 
 ## Moving to a new upstream version
 
-1. Copy the new disgo over this folder. Keep `FORK.md`, `UPSTREAM`,
-   `forkcheck/`, `snowflake/` and the `fork_*` files. Note the new version
-   in `UPSTREAM`.
-2. Put back each `Fork:` change listed above. `diff -r` against the old
-   upstream version shows them all.
+1. Merge upstream: `git remote add upstream
+   https://github.com/disgoorg/disgo` (once), then `git fetch upstream` and
+   `git merge upstream/master` (or a release tag). Note the new version in
+   `UPSTREAM`.
+2. Conflicts come only where the fork changed upstream's code: keep each
+   `Fork:` change listed above, on top of upstream's new code. On GitHub,
+   never use "Sync fork" with "Discard commits": it throws the fork away.
 3. In the `discord` and `gateway` packages, turn `json.Unmarshal(data, ...)`
    inside `UnmarshalJSON` methods into `unmarshal(data, ...)`, and type
    peeks into `peekType`, the same way as here. Give each `UnmarshalJSON`

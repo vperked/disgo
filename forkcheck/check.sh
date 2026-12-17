@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-upstream=$(sed -n 's/^\(v[0-9.]*\).*/\1/p' "$root/UPSTREAM")
+upstream=$(sed -n '1s/^\(v[^ ]*\).*/\1/p' "$root/UPSTREAM")
 snowflake=$(sed -n 's/^snowflake \(v[0-9.]*\).*/\1/p' "$root/UPSTREAM")
 
 (cd "$root" && GOWORK=off GOFLAGS=-mod=mod go run ./forkcheck "$here/frames.jsonl") > "$work/fork.txt"

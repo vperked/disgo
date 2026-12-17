@@ -9,7 +9,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
-var decodeMessageJSONNames = [...]string{"id", "guild_id", "reactions", "attachments", "tts", "embeds", "components", "timestamp", "mentions", "mention_everyone", "mention_roles", "mention_channels", "pinned", "edited_timestamp", "author", "member", "content", "channel_id", "type", "flags", "message_reference", "message_snapshots", "interaction", "webhook_id", "activity", "application", "application_id", "sticker_items", "referenced_message", "last_updated", "thread", "position", "role_subscription_data", "interaction_metadata", "resolved", "poll", "call", "shared_client_theme", "nonce"}
+var decodeMessageJSONNames = [...]string{"id", "guild_id", "reactions", "attachments", "tts", "embeds", "components", "timestamp", "mentions", "mention_everyone", "mention_roles", "mention_channels", "pinned", "edited_timestamp", "author", "member", "content", "channel_id", "type", "flags", "message_reference", "message_snapshots", "interaction", "webhook_id", "activity", "application", "application_id", "sticker_items", "referenced_message", "last_updated", "thread", "position", "role_subscription_data", "interaction_metadata", "resolved", "poll", "call", "shared_client_theme", "actor", "nonce"}
 
 // decodeMessageJSON decodes the next value into x as encoding/json does with v1's
 // options.
@@ -104,8 +104,10 @@ func decodeMessageJSON(d *genDecoder, x *messageJSON) error {
 			i = 36
 		case `"shared_client_theme"`:
 			i = 37
-		case `"nonce"`:
+		case `"actor"`:
 			i = 38
+		case `"nonce"`:
+			i = 39
 		default:
 			i = genLookup(raw, decodeMessageJSONNames[:])
 		}
@@ -464,7 +466,17 @@ func decodeMessageJSON(d *genDecoder, x *messageJSON) error {
 				}
 				err = jsonv2.UnmarshalDecode(dec, x.SharedClientTheme)
 			}
-		case 38: // nonce
+		case 38: // actor
+			if dec.PeekKind() == 'n' {
+				x.Actor = nil
+				_, err = dec.ReadToken()
+			} else {
+				if x.Actor == nil {
+					x.Actor = new(User)
+				}
+				err = decodeUser(d, x.Actor)
+			}
+		case 39: // nonce
 			err = genMethod(dec, &x.Nonce)
 		default:
 			err = dec.SkipValue()
@@ -477,7 +489,7 @@ func decodeMessageJSON(d *genDecoder, x *messageJSON) error {
 	return err
 }
 
-var decodeEmbedJSONNames = [...]string{"title", "type", "description", "url", "timestamp", "color", "footer", "image", "thumbnail", "video", "provider", "author", "fields", "flags", "components"}
+var decodeEmbedJSONNames = [...]string{"title", "type", "description", "url", "timestamp", "color", "footer", "image", "thumbnail", "video", "audio", "provider", "author", "fields", "flags", "components"}
 
 // decodeEmbedJSON decodes the next value into x as encoding/json does with v1's
 // options.
@@ -516,16 +528,18 @@ func decodeEmbedJSON(d *genDecoder, x *embedJSON) error {
 			i = 8
 		case `"video"`:
 			i = 9
-		case `"provider"`:
+		case `"audio"`:
 			i = 10
-		case `"author"`:
+		case `"provider"`:
 			i = 11
-		case `"fields"`:
+		case `"author"`:
 			i = 12
-		case `"flags"`:
+		case `"fields"`:
 			i = 13
-		case `"components"`:
+		case `"flags"`:
 			i = 14
+		case `"components"`:
+			i = 15
 		default:
 			i = genLookup(raw, decodeEmbedJSONNames[:])
 		}
@@ -590,7 +604,17 @@ func decodeEmbedJSON(d *genDecoder, x *embedJSON) error {
 				}
 				err = decodeEmbedResource(d, x.Video)
 			}
-		case 10: // provider
+		case 10: // audio
+			if dec.PeekKind() == 'n' {
+				x.Audio = nil
+				_, err = dec.ReadToken()
+			} else {
+				if x.Audio == nil {
+					x.Audio = new(EmbedAudio)
+				}
+				err = jsonv2.UnmarshalDecode(dec, x.Audio)
+			}
+		case 11: // provider
 			if dec.PeekKind() == 'n' {
 				x.Provider = nil
 				_, err = dec.ReadToken()
@@ -600,7 +624,7 @@ func decodeEmbedJSON(d *genDecoder, x *embedJSON) error {
 				}
 				err = decodeEmbedProvider(d, x.Provider)
 			}
-		case 11: // author
+		case 12: // author
 			if dec.PeekKind() == 'n' {
 				x.Author = nil
 				_, err = dec.ReadToken()
@@ -610,7 +634,7 @@ func decodeEmbedJSON(d *genDecoder, x *embedJSON) error {
 				}
 				err = decodeEmbedAuthor(d, x.Author)
 			}
-		case 12: // fields
+		case 13: // fields
 			if dec.PeekKind() == '[' && x.Fields == nil {
 				if _, err = dec.ReadToken(); err == nil {
 					s10 := make([]EmbedField, 0)
@@ -626,9 +650,9 @@ func decodeEmbedJSON(d *genDecoder, x *embedJSON) error {
 			} else {
 				err = jsonv2.UnmarshalDecode(dec, &x.Fields)
 			}
-		case 13: // flags
+		case 14: // flags
 			err = genInt(dec, &x.Flags)
-		case 14: // components
+		case 15: // components
 			if dec.PeekKind() == '[' && x.Components == nil {
 				if _, err = dec.ReadToken(); err == nil {
 					s11 := make([]UnmarshalComponent, 0)
@@ -1144,7 +1168,7 @@ func decodeAttachment(d *genDecoder, x *Attachment) error {
 				if x.Application == nil {
 					x.Application = new(Application)
 				}
-				err = jsonv2.UnmarshalDecode(dec, x.Application)
+				err = genMethod(dec, x.Application)
 			}
 		default:
 			err = dec.SkipValue()

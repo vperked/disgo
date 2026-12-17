@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-type testEvent struct{}
+type forkTestEvent struct{}
 
-func (testEvent) Client() *Client     { return nil }
-func (testEvent) SequenceNumber() int { return 0 }
+func (forkTestEvent) Client() *Client     { return nil }
+func (forkTestEvent) SequenceNumber() int { return 0 }
 
 // Listeners can be added and removed while events are dispatched, from
 // other goroutines and from inside a listener (upstream deadlocked).
@@ -27,7 +27,7 @@ func TestEventListenersCopyOnWrite(t *testing.T) {
 func TestDispatchOneAtATime(t *testing.T) {
 	m := NewEventManager(nil)
 	var in, most atomic.Int64
-	m.AddEventListeners(NewListenerFunc(func(testEvent) {
+	m.AddEventListeners(NewListenerFunc(func(forkTestEvent) {
 		n := in.Add(1)
 		if n > most.Load() {
 			most.Store(n)
@@ -38,7 +38,7 @@ func TestDispatchOneAtATime(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			for range 2000 {
-				m.DispatchEvent(testEvent{})
+				m.DispatchEvent(forkTestEvent{})
 			}
 		})
 	}
@@ -50,16 +50,16 @@ func TestDispatchOneAtATime(t *testing.T) {
 
 func testListeners(t *testing.T, m EventManager) {
 	var calls atomic.Int64
-	counter := NewListenerFunc(func(testEvent) { calls.Add(1) })
+	counter := NewListenerFunc(func(forkTestEvent) { calls.Add(1) })
 	var added EventListener
-	adder := NewListenerFunc(func(testEvent) {
+	adder := NewListenerFunc(func(forkTestEvent) {
 		if added == nil {
-			added = NewListenerFunc(func(testEvent) {})
+			added = NewListenerFunc(func(forkTestEvent) {})
 			m.AddEventListeners(added) // inside a listener
 		}
 	})
 	m.AddEventListeners(counter, adder)
-	m.DispatchEvent(testEvent{})
+	m.DispatchEvent(forkTestEvent{})
 	if calls.Load() != 1 || added == nil {
 		t.Fatalf("calls %d, added %v", calls.Load(), added)
 	}
@@ -68,13 +68,13 @@ func testListeners(t *testing.T, m EventManager) {
 	for range 4 {
 		wg.Go(func() {
 			for range 1000 {
-				m.DispatchEvent(testEvent{})
+				m.DispatchEvent(forkTestEvent{})
 			}
 		})
 	}
 	wg.Go(func() {
 		for range 200 {
-			l := NewListenerFunc(func(testEvent) {})
+			l := NewListenerFunc(func(forkTestEvent) {})
 			m.AddEventListeners(l)
 			m.RemoveEventListeners(l)
 		}
@@ -84,7 +84,7 @@ func testListeners(t *testing.T, m EventManager) {
 		t.Errorf("counter called %d times, want 4001", calls.Load())
 	}
 	m.RemoveEventListeners(counter)
-	m.DispatchEvent(testEvent{})
+	m.DispatchEvent(forkTestEvent{})
 	if calls.Load() != 4001 {
 		t.Error("removed listener still called")
 	}
@@ -92,11 +92,11 @@ func testListeners(t *testing.T, m EventManager) {
 
 func BenchmarkDispatchEvent(b *testing.B) {
 	m := NewEventManager(nil, WithConcurrentDispatch())
-	m.AddEventListeners(NewListenerFunc(func(testEvent) {}), NewListenerFunc(func(testEvent) {}))
+	m.AddEventListeners(NewListenerFunc(func(forkTestEvent) {}), NewListenerFunc(func(forkTestEvent) {}))
 	b.ReportAllocs()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			m.DispatchEvent(testEvent{})
+			m.DispatchEvent(forkTestEvent{})
 		}
 	})
 }

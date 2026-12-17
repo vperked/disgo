@@ -1,6 +1,7 @@
 # DisGo, faster
 
-A fork of [disgo](https://github.com/disgoorg/disgo) v0.20.0 and its
+A fork of [disgo](https://github.com/disgoorg/disgo) (v0.20.0 plus upstream's
+fixes up to 15 December 2026) and its
 [snowflake](https://github.com/disgoorg/snowflake) package. It decodes
 gateway events 2 to 2.5 times as fast (server joins 2.6 times), with
 results checked field by field against upstream. It also dispatches events
@@ -9,7 +10,7 @@ instead. [FORK.md](FORK.md) lists every change, the measurements and how
 they are checked.
 
 The module paths are upstream's, so code written for disgo needs no
-changes. Add these to your `go.mod`, with a commit hash from the `fast`
+changes. Add these to your `go.mod`, with a commit hash from the `master`
 branch in place of `<commit>`, then run `go mod tidy`, which turns the hash
 into a version:
 

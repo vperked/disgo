@@ -135,6 +135,19 @@ f("INVITE_CREATE", {"channel_id": "10", "code": "abc", "created_at": TS, "guild_
 f("WEBHOOKS_UPDATE", {"guild_id": G, "channel_id": "10"}); f("GUILD_EMOJIS_UPDATE", {"guild_id": G, "emojis": [emoji]})
 f("STAGE_INSTANCE_CREATE", {"id": "1", "guild_id": G, "channel_id": "16", "topic": "t", "privacy_level": 2})
 f("ENTITLEMENT_CREATE", {"id": "1", "sku_id": "2", "application_id": "5", "user_id": "7", "type": 8, "deleted": False, "starts_at": None, "ends_at": None})
+# Added upstream after v0.20.0: actor, audio embeds, flags_new on partial
+# applications, poll vote and rate limit events, misplaced components skipped.
+f("MESSAGE_CREATE", msg(908, type=7, actor=user(8), embeds=[{"type": "audio", "url": "https://x.example/a.mp3",
+  "audio": {"url": "https://x.example/a.mp3", "proxy_url": "https://p.example/a.mp3", "content_type": "audio/mpeg", "description": "song"}}]))
+f("MESSAGE_CREATE", msg(909, components=[{"type": 1, "components": [{"type": 10, "content": "x"}]},
+  {"type": 9, "components": [{"type": 1, "components": []}], "accessory": {"type": 10, "content": "y"}},
+  {"type": 17, "components": [{"type": 18, "label": "l", "component": {"type": 1, "components": []}}]}]))
+f("READY", {"v": 10, "user": user(5, "bot", True), "guilds": [], "session_id": "s", "resume_gateway_url": "wss://x", "shard": [0, 1],
+  "application": {"id": "5", "flags": 8388608, "flags_new": "8796101410816"}})
+f("MESSAGE_POLL_VOTE_ADD", {"user_id": "7", "channel_id": "10", "message_id": "4", "guild_id": G, "answer_id": 1})
+f("MESSAGE_POLL_VOTE_REMOVE", {"user_id": "7", "channel_id": "10", "message_id": "4", "guild_id": G, "answer_id": 2})
+f("RATE_LIMITED", {"opcode": 8, "retry_after": 2.5, "meta": {"guild_id": G, "nonce": "n"}})
+f("RATE_LIMITED", {"opcode": 99, "retry_after": 1, "meta": {"x": [1]}})
 f("GUILD_SCHEDULED_EVENT_CREATE", guild["guild_scheduled_events"][0]); f("SOMETHING_NEW", {"a": [1]}); f("RESUMED", None)
 for fr in frames: print(json.dumps(fr, ensure_ascii=False))
 # Odd frames, written by hand.

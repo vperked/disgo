@@ -100,17 +100,3 @@ func AsGuildChannel(c Channel) (GuildChannel, error) {
 	}
 	return nil, fmt.Errorf("%w: got %T", ErrNotGuildChannel, c)
 }
-
-// ErrComponentNotAllowed is returned for a component Discord doesn't allow
-// where it was found, such as an action row in an action row (upstream
-// disgo panicked).
-var ErrComponentNotAllowed = errors.New("discord: component not allowed here")
-
-// asComponent returns c as a T, or ErrComponentNotAllowed.
-func asComponent[T Component](c Component) (T, error) {
-	if t, ok := c.(T); ok {
-		return t, nil
-	}
-	var zero T
-	return zero, fmt.Errorf("%w: %T", ErrComponentNotAllowed, c)
-}
