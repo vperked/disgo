@@ -210,6 +210,9 @@ func (c *channelCacheImpl) Channels() iter.Seq[discord.GuildChannel] {
 }
 
 func (c *channelCacheImpl) ChannelsForGuild(guildID snowflake.ID) iter.Seq[discord.GuildChannel] {
+	if byGuild, ok := c.cache.(*guildChannels); ok {
+		return byGuild.forGuild(guildID) // Fork: only the guild's channels
+	}
 	return func(yield func(discord.GuildChannel) bool) {
 		for channel := range c.Channels() {
 			if channel.GuildID() == guildID {
@@ -234,6 +237,10 @@ func (c *channelCacheImpl) RemoveChannel(channelID snowflake.ID) (discord.GuildC
 }
 
 func (c *channelCacheImpl) RemoveChannelsByGuildID(guildID snowflake.ID) {
+	if byGuild, ok := c.cache.(*guildChannels); ok {
+		byGuild.removeGuild(guildID) // Fork: only the guild's channels
+		return
+	}
 	c.cache.RemoveIf(func(channel discord.GuildChannel) bool {
 		return channel.GuildID() == guildID
 	})
@@ -1113,7 +1120,14 @@ func (c *cachesImpl) MemberPermissions(member discord.Member) discord.Permission
 		permissions = publicRole.Permissions
 	}
 
-	for _, role := range c.MemberRoles(member) {
+	// Fork: looks up the member's roles by ID instead of collecting them
+	// with MemberRoles, which filtered every role of the guild into a new
+	// slice. Adding permissions is the same in any order.
+	for _, roleID := range member.RoleIDs {
+		role, ok := c.Role(member.GuildID, roleID)
+		if !ok {
+			continue
+		}
 		permissions = permissions.Add(role.Permissions)
 		if permissions.Has(discord.PermissionAdministrator) {
 			return discord.PermissionsAll
@@ -1172,10 +1186,16 @@ func (c *cachesImpl) MemberPermissionsInChannel(channel discord.GuildChannel, me
 }
 
 func (c *cachesImpl) MemberRoles(member discord.Member) []discord.Role {
+	// Fork: looks up each of the member's roles by ID, in the member's
+	// order, instead of checking every role of the guild against them (the
+	// order was the cache's map order before). A role listed twice counts
+	// once, as before.
 	var roles []discord.Role
-
-	for role := range c.Roles(member.GuildID) {
-		if slices.Contains(member.RoleIDs, role.ID) {
+	for i, roleID := range member.RoleIDs {
+		if slices.Contains(member.RoleIDs[:i], roleID) {
+			continue
+		}
+		if role, ok := c.Role(member.GuildID, roleID); ok {
 			roles = append(roles, role)
 		}
 	}

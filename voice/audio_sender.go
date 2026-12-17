@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net"
 	"time"
+
+	"github.com/disgoorg/disgo/discord"
 )
 
 // SilenceAudioFrame is a 20ms opus frame of silence.
@@ -67,15 +69,16 @@ type defaultAudioSender struct {
 }
 
 func (s *defaultAudioSender) Open() {
-	go s.open()
-}
-
-func (s *defaultAudioSender) open() {
-	defer s.logger.Debug("closing audio sender")
-	lastFrameSent := time.Now().UnixMilli()
+	// Fork: the context is made here, not in the goroutine, so a Close
+	// right after Open stops it instead of calling a nil func.
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelFunc = cancel
-	defer cancel()
+	go s.open(ctx)
+}
+
+func (s *defaultAudioSender) open(ctx context.Context) {
+	defer s.logger.Debug("closing audio sender")
+	lastFrameSent := time.Now().UnixMilli()
 loop:
 	for {
 		select {
@@ -99,6 +102,12 @@ loop:
 
 func (s *defaultAudioSender) send() {
 	if s.opusProvider == nil {
+		return
+	}
+	// Fork: nor while the conn is (re)connecting, so playback pauses
+	// instead of running on unheard, and nothing is written to a UDP conn
+	// that isn't open yet.
+	if g, ok := s.conn.(audioGate); ok && !g.readyForAudio() {
 		return
 	}
 	// we only pull frames when the DAVE session is ready
@@ -146,14 +155,19 @@ func (s *defaultAudioSender) send() {
 }
 
 func (s *defaultAudioSender) handleErr(err error) {
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, ErrGatewayNotConnected) {
-		s.Close()
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, ErrGatewayNotConnected) || errors.Is(err, discord.ErrShardNotReady) {
+		// Fork: the conn is reconnecting; drop the frame. Upstream closed
+		// the sender and its provider here, so audio stopped for good after
+		// any voice reconnect. The conn closes the sender when it closes.
+		s.logger.Debug("dropped an audio frame while the voice conn reconnects", slog.Any("err", err))
 		return
 	}
 	s.logger.Error("failed to send audio", slog.Any("err", err))
 }
 
 func (s *defaultAudioSender) Close() {
-	s.cancelFunc()
+	if s.cancelFunc != nil {
+		s.cancelFunc()
+	}
 	s.opusProvider.Close()
 }

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/disgoorg/snowflake/v2"
@@ -11,38 +12,23 @@ import (
 	"github.com/disgoorg/disgo/gateway"
 )
 
-// countingChannels counts RemoveChannelsByGuildID, the scan of every cached
-// channel.
-type countingChannels struct {
-	innerChannels
-	scans int
-}
-
-type innerChannels = cache.ChannelCache // a field name apart from the ChannelCache method
-
-func (c *countingChannels) RemoveChannelsByGuildID(guildID snowflake.ID) {
-	c.scans++
-	c.innerChannels.RemoveChannelsByGuildID(guildID)
-}
-
-func newGuildTestClient(flags cache.Flags) (*bot.Client, *countingChannels) {
-	channels := &countingChannels{innerChannels: cache.NewChannelCache(cache.NewCache[discord.GuildChannel](flags, cache.FlagChannels, nil))}
-	client := &bot.Client{Caches: cache.New(cache.WithCaches(flags), cache.WithChannelCache(channels))}
+func newGuildTestClient() *bot.Client {
+	client := &bot.Client{Caches: cache.New(cache.WithCaches(cache.FlagGuilds | cache.FlagChannels | cache.FlagRoles | cache.FlagThreadMembers))}
 	client.EventManager = bot.NewEventManager(client)
-	return client, channels
+	return client
 }
 
 func guildCreate(guildID snowflake.ID, channelIDs ...snowflake.ID) gateway.EventGuildCreate {
 	e := gateway.EventGuildCreate{GatewayGuild: discord.GatewayGuild{Guild: discord.Guild{ID: guildID, Name: "g"}}}
 	for _, id := range channelIDs {
-		e.Channels = append(e.Channels, mustTextChannel(id, guildID))
+		e.Channels = append(e.Channels, testChannel(id, guildID, discord.ChannelTypeGuildText))
 	}
 	return e
 }
 
-func mustTextChannel(id, guildID snowflake.ID) discord.GuildChannel {
+func testChannel(id, guildID snowflake.ID, typ discord.ChannelType) discord.GuildChannel {
 	var c discord.UnmarshalChannel
-	data := `{"id":"` + id.String() + `","type":0,"guild_id":"` + guildID.String() + `","name":"c"}`
+	data := `{"id":"` + id.String() + `","type":` + strconv.Itoa(int(typ)) + `,"guild_id":"` + guildID.String() + `","name":"c"}`
 	if err := c.UnmarshalJSON([]byte(data)); err != nil {
 		panic(err)
 	}
@@ -57,58 +43,50 @@ func channelIDs(client *bot.Client, guildID snowflake.ID) map[snowflake.ID]bool 
 	return ids
 }
 
-// A server's first GUILD_CREATE skips the channel scan; a later one, after a
-// fresh session, still drops channels deleted meanwhile (upstream's fix).
-func TestGuildCreateClearsOnlyWhatWasCached(t *testing.T) {
-	client, channels := newGuildTestClient(cache.FlagGuilds | cache.FlagChannels | cache.FlagRoles)
-
+// With the fork's guild-filed channel cache, a repeat GUILD_CREATE still
+// drops channels deleted meanwhile, and leaves other guilds alone.
+func TestGuildCreateReplacesChannels(t *testing.T) {
+	client := newGuildTestClient()
 	gatewayHandlerGuildCreate(client, 1, 0, guildCreate(1, 10, 11))
 	gatewayHandlerGuildCreate(client, 2, 0, guildCreate(2, 20))
-	if channels.scans != 0 {
-		t.Fatalf("%d channel scans on first joins, want 0", channels.scans)
-	}
-	if got := channelIDs(client, 1); len(got) != 2 {
-		t.Fatalf("guild 1 channels %v, want 10 and 11", got)
-	}
-
 	gatewayHandlerGuildCreate(client, 3, 0, guildCreate(1, 10)) // 11 deleted while away
-	if channels.scans != 1 {
-		t.Fatalf("%d channel scans on a repeat join, want 1", channels.scans)
-	}
 	if got := channelIDs(client, 1); len(got) != 1 || !got[10] {
 		t.Fatalf("guild 1 channels %v, want only 10", got)
 	}
 	if got := channelIDs(client, 2); len(got) != 1 || !got[20] {
 		t.Fatalf("guild 2 channels %v, want 20 untouched", got)
 	}
-
-	// Left and joined again: GUILD_DELETE cleared it, so no scan is needed.
-	gatewayHandlerGuildDelete(client, 4, 0, gateway.EventGuildDelete{ID: 2})
-	scans := channels.scans
-	gatewayHandlerGuildCreate(client, 5, 0, guildCreate(2, 21))
-	if channels.scans != scans {
-		t.Fatalf("%d channel scans after rejoin, want %d", channels.scans, scans)
-	}
-	if got := channelIDs(client, 2); len(got) != 1 || !got[21] {
-		t.Fatalf("guild 2 channels %v, want only 21", got)
+	if n := client.Caches.ChannelsLen(); n != 2 {
+		t.Fatalf("%d channels cached, want 2", n)
 	}
 }
 
-// Without the guild cache the fork can't tell, so it clears as upstream does.
-func TestGuildCreateClearsWithoutGuildCache(t *testing.T) {
-	client, channels := newGuildTestClient(cache.FlagChannels)
-
-	gatewayHandlerGuildCreate(client, 1, 0, guildCreate(1, 10, 11))
-	gatewayHandlerGuildCreate(client, 2, 0, guildCreate(1, 10))
-	if channels.scans != 2 {
-		t.Fatalf("%d channel scans, want 2", channels.scans)
+// Leaving a guild removes its channels and its threads' members (found
+// through ChannelsForGuild), and nothing of another guild.
+func TestGuildDeleteRemovesThreadMembers(t *testing.T) {
+	client := newGuildTestClient()
+	gatewayHandlerGuildCreate(client, 1, 0, guildCreate(1, 10))
+	gatewayHandlerGuildCreate(client, 2, 0, guildCreate(2, 20))
+	for guild, thread := range map[snowflake.ID]snowflake.ID{1: 15, 2: 25} {
+		client.Caches.AddChannel(testChannel(thread, guild, discord.ChannelTypeGuildPublicThread))
+		client.Caches.AddThreadMember(discord.ThreadMember{ThreadID: thread, UserID: 7})
 	}
-	if got := channelIDs(client, 1); len(got) != 1 || !got[10] {
-		t.Fatalf("channels %v, want only 10", got)
+	gatewayHandlerGuildDelete(client, 3, 0, gateway.EventGuildDelete{ID: 1})
+	if _, ok := client.Caches.ThreadMember(15, 7); ok {
+		t.Fatal("the left guild's thread member is still cached")
+	}
+	if _, ok := client.Caches.ThreadMember(25, 7); !ok {
+		t.Fatal("the other guild's thread member was removed")
+	}
+	if got := channelIDs(client, 1); len(got) != 0 {
+		t.Fatalf("left guild channels %v, want none", got)
 	}
 }
 
 // A startup: the first GUILD_CREATE of 2,000 servers with 30 channels each.
+// Upstream clears each server's channels on GUILD_CREATE; with a plain
+// DefaultCache that scanned every cached channel, 750 ms in all. With the
+// fork's guild-filed cache it is about 18 ms.
 func BenchmarkStartupGuildCreates(b *testing.B) {
 	events := make([]gateway.EventGuildCreate, 2000)
 	for g := range events {
@@ -119,7 +97,7 @@ func BenchmarkStartupGuildCreates(b *testing.B) {
 		events[g] = guildCreate(snowflake.ID(g+1), ids...)
 	}
 	for b.Loop() {
-		client, _ := newGuildTestClient(cache.FlagGuilds | cache.FlagChannels | cache.FlagRoles)
+		client := newGuildTestClient()
 		for i, e := range events {
 			gatewayHandlerGuildCreate(client, i, 0, e)
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/disgoorg/godave"
@@ -75,6 +76,10 @@ type (
 
 const voiceReconnectTimeout = 30 * time.Second
 
+// handshakeWait is how long a conn waits for a new voice session after a
+// move or a 4014/4022 close before connecting anew itself (Fork).
+var handshakeWait = 10 * time.Second
+
 // NewConn returns a new default voice [Conn].
 func NewConn(guildID snowflake.ID, userID snowflake.ID, voiceStateUpdateFunc StateUpdateFunc, removeConnFunc func(), opts ...ConnConfigOpt) Conn {
 	cfg := defaultConnConfig()
@@ -123,6 +128,24 @@ type connImpl struct {
 
 	ssrcs   map[uint32]snowflake.ID
 	ssrcsMu sync.Mutex
+
+	// Fork: see FORK.md, "Voice connections survive moves and reconnects".
+	audioReady  atomic.Bool   // the UDP conn has its secret key: audio can flow
+	closed      bool          // left the channel or Close was called; stateMu
+	handshakes  uint64        // voice sessions completed; stateMu
+	speaking    SpeakingFlags // the last SetSpeaking, sent again on each new session; stateMu
+	speakingSet bool          // stateMu
+}
+
+// readyForAudio reports whether audio can be sent and received: the audio
+// sender and receiver pause while it is false (Fork).
+func (c *connImpl) readyForAudio() bool {
+	return c.audioReady.Load()
+}
+
+// audioGate is the conn's readiness as the audio sender and receiver see it.
+type audioGate interface {
+	readyForAudio() bool
 }
 
 func (c *connImpl) SendMLSKeyPackage(mlsKeyPackage []byte) error {
@@ -166,6 +189,9 @@ func (c *connImpl) Gateway() Gateway {
 }
 
 func (c *connImpl) SetSpeaking(ctx context.Context, flags SpeakingFlags) error {
+	c.stateMu.Lock() // Fork: a new voice session needs it again
+	c.speaking, c.speakingSet = flags, true
+	c.stateMu.Unlock()
 	return c.gateway.Send(ctx, OpcodeSpeaking, GatewayMessageDataSpeaking{
 		SSRC:     c.Gateway().SSRC(),
 		Speaking: flags,
@@ -205,6 +231,8 @@ func (c *connImpl) HandleVoiceStateUpdate(update botgateway.EventVoiceStateUpdat
 	defer c.stateMu.Unlock()
 
 	if update.ChannelID == nil {
+		c.closed = true // Fork
+		c.audioReady.Store(false)
 		c.state.ChannelID = 0
 		c.resetVoiceEventsLocked()
 		c.closeAudioLocked()
@@ -213,8 +241,18 @@ func (c *connImpl) HandleVoiceStateUpdate(update botgateway.EventVoiceStateUpdat
 		_ = c.dave.Close()
 		c.removeConnFunc()
 	} else {
+		moved := c.state.ChannelID != 0 && c.state.ChannelID != *update.ChannelID
 		c.state.ChannelID = *update.ChannelID
 		c.voiceStateReceived = true
+		if moved {
+			// Fork: the new channel needs a new voice session. Upstream kept
+			// the old one open, so opening the new one failed with "already
+			// connected" and the bot stayed silent.
+			c.audioReady.Store(false)
+			c.gateway.Close()
+			_ = c.udp.Close()
+			c.awaitHandshakeLocked()
+		}
 	}
 	c.state.SessionID = update.SessionID
 	c.state.SelfMute = update.SelfMute
@@ -286,7 +324,10 @@ func (c *connImpl) handleMessage(gateway Gateway, op Opcode, sequenceNumber int,
 	case GatewayMessageDataSessionDescription:
 		if err := c.udp.SetSecretKey(d.Mode, d.SecretKey); err != nil {
 			c.config.Logger.Error("voice: failed to set secret key", slog.Any("err", err))
+		} else {
+			c.audioReady.Store(true) // Fork
 		}
+		c.restoreSpeaking(gateway)
 		if openedFunc := c.openedFunc; openedFunc != nil {
 			openedFunc()
 		}
@@ -315,40 +356,106 @@ func (c *connImpl) handleMessage(gateway Gateway, op Opcode, sequenceNumber int,
 }
 
 func (c *connImpl) handleGatewayClose(_ Gateway, err error) {
+	c.audioReady.Store(false) // Fork
+	c.stateMu.Lock()
+	closed := c.closed
+	c.stateMu.Unlock()
+	if closed {
+		return // Fork: already left the channel or closed
+	}
+
 	newConnection := true
 	var closeError *websocket.CloseError
 	if errors.As(err, &closeError) {
 		closeCode := GatewayCloseEventCodeByCode(closeError.Code)
+		// Fork: Discord sends these when the bot is disconnected, but also
+		// when it is moved to another channel or voice server. The main
+		// gateway's voice state update tells which: no channel closes the
+		// conn (HandleVoiceStateUpdate), a channel moves it. If neither
+		// brings a new session, connect anew after handshakeWait. Upstream
+		// closed the conn here, so a moved bot left the call.
+		if closeCode == GatewayCloseEventCodeDisconnected || closeCode == GatewayCloseEventCodeCallTerminated {
+			c.stateMu.Lock()
+			c.awaitHandshakeLocked()
+			c.stateMu.Unlock()
+			return
+		}
 		newConnection = closeCode.NewConnection
 	}
 
 	if newConnection {
-		c.stateMu.Lock()
-		channelID := c.state.ChannelID
-		selfMute := c.state.SelfMute
-		selfDeaf := c.state.SelfDeaf
-		c.state.SessionID = ""
-		c.state.Token = ""
-		c.state.Endpoint = ""
-		c.stateMu.Unlock()
-
-		_ = c.udp.Close()
-		if channelID == 0 {
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(context.Background(), voiceReconnectTimeout)
-		defer cancel()
-		if err = c.Open(ctx, channelID, selfMute, selfDeaf); err != nil {
-			c.config.Logger.Error("voice: failed to reopen voice conn with a fresh session", slog.Any("err", err))
-		} else {
-			return
-		}
+		c.reopen()
+		return
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	c.Close(ctx)
+}
+
+// reopen connects anew with a fresh session, in the same channel, and closes
+// the conn if that fails (Fork: upstream's code from handleGatewayClose).
+func (c *connImpl) reopen() {
+	c.audioReady.Store(false)
+	c.stateMu.Lock()
+	channelID := c.state.ChannelID
+	selfMute := c.state.SelfMute
+	selfDeaf := c.state.SelfDeaf
+	c.state.SessionID = ""
+	c.state.Token = ""
+	c.state.Endpoint = ""
+	c.stateMu.Unlock()
+
+	_ = c.udp.Close()
+	if channelID == 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), voiceReconnectTimeout)
+	defer cancel()
+	err := c.Open(ctx, channelID, selfMute, selfDeaf)
+	if err == nil {
+		return
+	}
+	c.config.Logger.Error("voice: failed to reopen voice conn with a fresh session", slog.Any("err", err))
+
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer closeCancel()
+	c.Close(closeCtx)
+}
+
+// awaitHandshakeLocked connects anew if no voice session completes within
+// handshakeWait and the conn wasn't closed meanwhile (Fork). c.stateMu must
+// be held.
+func (c *connImpl) awaitHandshakeLocked() {
+	handshakes := c.handshakes
+	time.AfterFunc(handshakeWait, func() {
+		c.stateMu.Lock()
+		waiting := !c.closed && c.handshakes == handshakes
+		c.stateMu.Unlock()
+		if waiting {
+			c.config.Logger.Warn("voice: no new voice session after a move or disconnect, connecting anew")
+			c.reopen()
+		}
+	})
+}
+
+// restoreSpeaking counts a completed voice session and sends the last
+// speaking state again: a new session has a new SSRC, and Discord needs
+// speaking before audio (Fork: upstream's audio sender sent it once).
+func (c *connImpl) restoreSpeaking(gateway Gateway) {
+	c.stateMu.Lock()
+	c.handshakes++
+	flags, set := c.speaking, c.speakingSet
+	c.stateMu.Unlock()
+	if !set {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := gateway.Send(ctx, OpcodeSpeaking, GatewayMessageDataSpeaking{SSRC: gateway.SSRC(), Speaking: flags}); err != nil {
+		c.config.Logger.Error("voice: failed to restore speaking state", slog.Any("err", err))
+	}
 }
 
 func (c *connImpl) Open(ctx context.Context, channelID snowflake.ID, selfMute bool, selfDeaf bool) error {
@@ -360,6 +467,7 @@ func (c *connImpl) Open(ctx context.Context, channelID snowflake.ID, selfMute bo
 
 	c.stateMu.Lock()
 	c.resetVoiceEventsLocked()
+	c.closed = false // Fork: open again after leaving
 	guildID := c.state.GuildID
 	c.stateMu.Unlock()
 
@@ -379,6 +487,8 @@ func (c *connImpl) Close(ctx context.Context) {
 	_ = c.voiceStateUpdateFunc(ctx, c.state.GuildID, nil, false, false)
 
 	c.stateMu.Lock()
+	c.closed = true // Fork
+	c.audioReady.Store(false)
 	c.closeAudioLocked()
 	c.stateMu.Unlock()
 

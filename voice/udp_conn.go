@@ -192,7 +192,9 @@ func (u *udpConnImpl) SetSecretKey(encryptionMode EncryptionMode, secretKey []by
 		return fmt.Errorf("failed to create encrypter: %w", err)
 	}
 
+	u.connMu.Lock() // Fork: Write reads it from the audio sender's goroutine
 	u.encrypter = e
+	u.connMu.Unlock()
 	return nil
 }
 
@@ -301,10 +303,17 @@ func (u *udpConnImpl) Open(ctx context.Context, ip string, port int, ssrc uint32
 	return ourAddress, ourPort, nil
 }
 
+// errUDPNotOpen is returned by Write and ReadPacket before Open, or before
+// SetSecretKey for Write (Fork: upstream dereferenced nil and panicked).
+var errUDPNotOpen = fmt.Errorf("voice udp conn not open: %w", net.ErrClosed)
+
 func (u *udpConnImpl) Write(p []byte) (int, error) {
 	u.connMu.Lock()
-	conn := u.conn
+	conn, encrypter := u.conn, u.encrypter
 	u.connMu.Unlock()
+	if conn == nil || encrypter == nil {
+		return 0, errUDPNotOpen
+	}
 
 	binary.BigEndian.PutUint16(u.header[2:4], u.sequence)
 	u.sequence++
@@ -322,7 +331,7 @@ func (u *udpConnImpl) Write(p []byte) (int, error) {
 		return 0, fmt.Errorf("failed to encrypt packet: %w", err)
 	}
 
-	if _, err = conn.Write(u.encrypter.Encrypt(u.header, u.encryptBuffer[:n])); err != nil {
+	if _, err = conn.Write(encrypter.Encrypt(u.header, u.encryptBuffer[:n])); err != nil {
 		return 0, fmt.Errorf("failed to write packet: %w", err)
 	}
 
@@ -341,6 +350,9 @@ func (u *udpConnImpl) ReadPacket() (*Packet, error) {
 	u.connMu.Lock()
 	conn := u.conn
 	u.connMu.Unlock()
+	if conn == nil {
+		return nil, errUDPNotOpen // Fork: upstream panicked
+	}
 
 	for {
 		n, err := conn.Read(u.receiveBuffer)
@@ -401,7 +413,13 @@ func (u *udpConnImpl) ReadPacket() (*Packet, error) {
 			continue
 		}
 
-		decrypted, err := u.encrypter.Decrypt(p.HeaderSize, u.receiveBuffer[:n])
+		u.connMu.Lock() // Fork: SetSecretKey replaces it on reconnect
+		encrypter := u.encrypter
+		u.connMu.Unlock()
+		if encrypter == nil {
+			continue // no key yet: nothing can be decrypted
+		}
+		decrypted, err := encrypter.Decrypt(p.HeaderSize, u.receiveBuffer[:n])
 		if err != nil {
 			return nil, fmt.Errorf("failed to decrypt packet: %w", err)
 		}

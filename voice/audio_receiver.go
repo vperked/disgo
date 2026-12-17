@@ -59,14 +59,15 @@ type defaultAudioReceiver struct {
 }
 
 func (s *defaultAudioReceiver) Open() {
-	go s.open()
-}
-
-func (s *defaultAudioReceiver) open() {
-	defer s.logger.Debug("closing audio receiver")
+	// Fork: the context is made here, not in the goroutine, so a Close
+	// right after Open stops it instead of calling a nil func.
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelFunc = cancel
-	defer cancel()
+	go s.open(ctx)
+}
+
+func (s *defaultAudioReceiver) open(ctx context.Context) {
+	defer s.logger.Debug("closing audio receiver")
 loop:
 	for {
 		select {
@@ -83,8 +84,9 @@ func (s *defaultAudioReceiver) CleanupUser(userID snowflake.ID) {
 }
 
 func (s *defaultAudioReceiver) receive() {
-	// we only pull frames when the DAVE session is ready so we can decrypt them
-	if !s.conn.DAVE().Ready() {
+	// we only pull frames when the DAVE session is ready so we can decrypt
+	// them (Fork: and the conn is connected)
+	if g, ok := s.conn.(audioGate); (ok && !g.readyForAudio()) || !s.conn.DAVE().Ready() {
 		// wait a frame instead of spinning until the session is ready
 		time.Sleep(OpusFrameSizeMs * time.Millisecond)
 		return
@@ -92,7 +94,9 @@ func (s *defaultAudioReceiver) receive() {
 
 	packet, err := s.conn.UDP().ReadPacket()
 	if errors.Is(err, net.ErrClosed) {
-		s.Close()
+		// Fork: the conn is reconnecting; wait a frame. Upstream closed the
+		// receiver and its handler for good. The conn closes it when it closes.
+		time.Sleep(OpusFrameSizeMs * time.Millisecond)
 		return
 	}
 	if err != nil {
@@ -107,6 +111,8 @@ func (s *defaultAudioReceiver) receive() {
 }
 
 func (s *defaultAudioReceiver) Close() {
-	s.cancelFunc()
+	if s.cancelFunc != nil {
+		s.cancelFunc()
+	}
 	s.opusReceiver.Close()
 }

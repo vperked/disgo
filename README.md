@@ -5,8 +5,10 @@ fixes up to 15 December 2026) and its
 [snowflake](https://github.com/disgoorg/snowflake) package. It decodes
 gateway events 2 to 2.5 times as fast (server joins 2.6 times), with
 results checked field by field against upstream. It also dispatches events
-without a lock, and a frame that crashed upstream is logged and skipped
-instead. [FORK.md](FORK.md) lists every change, the measurements and how
+without a lock, a frame that crashed upstream is logged and skipped
+instead, voice connections keep their audio through channel moves and
+reconnects, and the channel cache is filed by server, so listing one
+server's channels doesn't scan every server's. [FORK.md](FORK.md) lists every change, the measurements and how
 they are checked.
 
 The module paths are upstream's, so code written for disgo needs no

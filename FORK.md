@@ -163,17 +163,52 @@ which is kept as `gateway.UnmarshalMessageRaw`.
   crashed the whole program. The fork turns any panic left while decoding
   into an error wrapping `gateway.ErrDecodePanic`, which the transport logs
   before skipping the frame, as it does for any bad frame.
-- **A server's first `GUILD_CREATE` doesn't scan the channel cache**
-  (`bot/handlers/guild_handlers.go`). Since v0.20.0, upstream clears
-  everything cached for a server on each `GUILD_CREATE`, so channels deleted
-  while the bot was away don't linger. The fork keeps that, but skips the
-  clear when the server wasn't cached: a server's cached collections are
-  only removed together with it, so there is nothing to clear. Clearing
-  channels scans every cached channel of every server, so upstream's
-  startup grew with the square of the server count: 750 ms for 2,000
-  servers with 30 channels each, against 12 ms in the fork
-  (`fork_guild_handlers_test.go`). Without the guild cache, or for a server
-  its policy refuses, the fork clears as upstream does.
+- **The channel cache is filed by server** (`cache/fork_channel_cache.go`,
+  the default channel cache). `ChannelsForGuild` and
+  `RemoveChannelsByGuildID` touch only that server's channels; upstream
+  scanned every cached channel of every server. With 2,000 servers of 30
+  channels, `ChannelsForGuild` takes 355 ns instead of 1.26 ms. It matters
+  more since upstream (after v0.20.0) clears a server's channels on every
+  `GUILD_CREATE`: that scan made startup grow with the square of the server
+  count, 750 ms for those 2,000 servers against 18 ms now
+  (`bot/handlers/fork_guild_handlers_test.go`). Leaving a server finds its
+  threads the same way. A cache passed with `WithChannelCache` is used as
+  given, with upstream's scans.
+- **Member permissions look up only the member's roles**
+  (`cache/caches.go`): `MemberPermissions` and `MemberPermissionsInChannel`
+  went from about 1 µs and 8 allocations to 370 to 430 ns and none, by
+  reading each of the member's roles by ID instead of filtering every role
+  of the server into a new slice. `MemberRoles` does the same; its order is
+  now the member's (it was the cache's map order). `fork_channel_cache_test.go`
+  checks both against upstream's code on random input.
+- **Voice connections survive moves and reconnects** (`voice/conn.go`,
+  `audio_sender.go`, `audio_receiver.go`, `udp_conn.go`;
+  `fork_conn_test.go`). Upstream lost the audio in several ways:
+  - Any voice reconnect closed the UDP socket under the audio sender, which
+    then closed itself and its frame provider for good. The sender and
+    receiver now drop frames while the conn reconnects and carry on; the
+    conn closes them when it closes. They also don't pull frames until the
+    conn has its session key, so playback pauses instead of running on
+    unheard.
+  - Moved to another channel, the old voice session stayed open, so the
+    new one failed with "already connected" and the bot went silent. A move
+    now closes the old session and opens one for the new channel.
+  - Discord closes the voice session with 4014 or 4022 both when the bot is
+    disconnected and when it is moved or the voice server changes; upstream
+    left the call on either. The conn now waits for the main gateway's voice
+    state: no channel closes it, a channel moves it. If no new session
+    starts within 10 seconds, it connects anew in its channel.
+  - A new session has a new SSRC and needs "speaking" before audio, but the
+    sender sent it only once. The conn now sends the last speaking state
+    again on each new session.
+  - Smaller: a UDP write or read before the conn opens is an error, not a
+    nil-pointer panic; the session key is swapped under the UDP conn's lock
+    (a data race with the sender on reconnect); the audio loops' cancel
+    func is set before their goroutine starts, so Close right after Open
+    doesn't panic.
+  Upstream has open pull requests for parts of this (#583, #603, #604); the
+  fork's version keeps upstream's way of reconnecting, reusing the gateway,
+  UDP conn and DAVE session.
 - **Voice IP discovery resends its request** (`voice/udp_conn.go`) every
   half second until the answer comes, within the same 5 seconds. UDP can
   drop the packet; upstream sent it once, so one lost packet cost 5 seconds
