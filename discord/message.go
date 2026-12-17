@@ -2,12 +2,14 @@ package discord
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"iter"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
-	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/disgoorg/disgo/internal/flags"
@@ -241,29 +243,57 @@ type Message struct {
 	Nonce Nonce `json:"nonce,omitempty"`
 }
 
-// UnmarshalJSON unmarshals the [Message], decoding its components and setting the [Member.GuildID] if present.
-func (m *Message) UnmarshalJSON(data []byte) error {
-	type message Message
-	var v struct {
-		Components []UnmarshalComponent `json:"components"`
-		message
-	}
+// Fork: Message also decodes from a stream (UnmarshalJSONFrom), so the
+// decoding is shared.
+//
+// messageJSON is how a Message is decoded: its components first as
+// UnmarshalComponent, then turned into the Component interface. The other
+// fields decode straight into the Message (Fork: not into a copy of it,
+// 600 bytes, which was then copied over).
+type messageJSON struct {
+	Components []UnmarshalComponent `json:"components"`
+	*messageFields
+}
 
-	if err := json.Unmarshal(data, &v); err != nil {
+type messageFields Message // Message without its methods
+
+// decodeMessage clears m and decodes into it with decode, as upstream's
+// decode into a fresh value and copy did.
+func decodeMessage(m *Message, decode func(v *messageJSON) error) error {
+	*m = Message{}
+	v := messageJSON{messageFields: (*messageFields)(m)}
+	if err := decode(&v); err != nil {
 		return err
 	}
-
-	*m = Message(v.message)
-
 	if len(v.Components) > 0 {
 		m.Components = unmarshalComponents(v.Components)
 	}
-
 	if m.Member != nil && m.GuildID != nil {
 		m.Member.GuildID = *m.GuildID
 	}
-
 	return nil
+}
+
+// UnmarshalJSON unmarshals the [Message], decoding its components and setting the [Member.GuildID] if present.
+func (m *Message) UnmarshalJSON(data []byte) error {
+	if genDecoders && decodeMessage(m, func(v *messageJSON) error {
+		return decodeData(data, func(d *genDecoder) error { return decodeMessageJSON(d, v) })
+	}) == nil {
+		return nil
+	}
+	return decodeMessage(m, func(v *messageJSON) error { return unmarshal(data, v) }) // errors as encoding/json words them
+}
+
+// UnmarshalJSONFrom decodes a Message straight from a decoder, which
+// encoding/json calls instead of UnmarshalJSON (fork, FORK.md): the
+// message is decoded once, not scanned out to bytes first and then
+// decoded from those. It decodes exactly as UnmarshalJSON, with the
+// decoder's options (encoding/json's v1 ones).
+func (m *Message) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if genDecoders {
+		return withGenDecoder(dec, func(d *genDecoder) error { return decodeMessageGen(d, m) })
+	}
+	return decodeMessage(m, func(v *messageJSON) error { return jsonv2.UnmarshalDecode(dec, v) })
 }
 
 // AllComponents returns an [iter.Seq] of all components ([Component]) in the message.
@@ -477,7 +507,29 @@ func (m *PartialMessage) UnmarshalJSON(data []byte) error {
 		partialMessage
 	}
 
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*m = PartialMessage(v.partialMessage)
+
+	if len(v.Components) > 0 {
+		m.Components = unmarshalComponents(v.Components)
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (m *PartialMessage) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type partialMessage PartialMessage
+	var v struct {
+		Components []UnmarshalComponent `json:"components"`
+		partialMessage
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -657,6 +709,12 @@ func (n *Nonce) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 
+	// Fork: a plain quoted string (no escapes), as Discord sends, is taken
+	// as is: one allocation instead of two, same result as Unquote.
+	if l := len(b); l >= 2 && b[0] == '"' && b[l-1] == '"' && bytes.IndexAny(b[1:l-1], "\\\"\n") < 0 && utf8.Valid(b) {
+		*n = Nonce(b[1 : l-1])
+		return nil
+	}
 	unquoted, err := strconv.Unquote(string(b))
 	if err != nil {
 		i, err := strconv.ParseInt(string(b), 10, 64)
@@ -690,4 +748,9 @@ type MessagePin struct {
 	PinnedAt time.Time `json:"pinned_at"`
 	// Message is the pinned [Message].
 	Message Message `json:"message"`
+}
+
+// decodeMessageGen decodes a Message with the generated decoders, sharing d.
+func decodeMessageGen(d *genDecoder, m *Message) error {
+	return decodeMessage(m, func(v *messageJSON) error { return decodeMessageJSON(d, v) })
 }

@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 	"time"
 
@@ -56,7 +58,7 @@ func (w *UnmarshalWebhook) UnmarshalJSON(data []byte) error {
 		Type WebhookType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &wType); err != nil {
+	if err := peekType(data, &wType.Type); err != nil {
 		return err
 	}
 
@@ -68,22 +70,22 @@ func (w *UnmarshalWebhook) UnmarshalJSON(data []byte) error {
 	switch wType.Type {
 	case WebhookTypeIncoming:
 		var v IncomingWebhook
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		webhook = v
 
 	case WebhookTypeChannelFollower:
 		var v ChannelFollowerWebhook
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		webhook = v
 
 	case WebhookTypeApplication:
 		var v ApplicationWebhook
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		webhook = v
 
 	default:
 		var v UnknownWebhook
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		webhook = v
 	}
 
@@ -127,7 +129,27 @@ func (w *IncomingWebhook) UnmarshalJSON(data []byte) error {
 		Avatar *string      `json:"avatar"`
 		incomingWebhook
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*w = IncomingWebhook(v.incomingWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *IncomingWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type incomingWebhook IncomingWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		incomingWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*w = IncomingWebhook(v.incomingWebhook)
@@ -235,7 +257,27 @@ func (w *ChannelFollowerWebhook) UnmarshalJSON(data []byte) error {
 		Avatar *string      `json:"avatar"`
 		channelFollowerWebhook
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*w = ChannelFollowerWebhook(v.channelFollowerWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *ChannelFollowerWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type channelFollowerWebhook ChannelFollowerWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		channelFollowerWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*w = ChannelFollowerWebhook(v.channelFollowerWebhook)
@@ -335,7 +377,27 @@ func (w *ApplicationWebhook) UnmarshalJSON(data []byte) error {
 		Avatar *string      `json:"avatar"`
 		applicationWebhook
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*w = ApplicationWebhook(v.applicationWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *ApplicationWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationWebhook ApplicationWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		applicationWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*w = ApplicationWebhook(v.applicationWebhook)
@@ -436,7 +498,7 @@ func (w *UnknownWebhook) UnmarshalJSON(data []byte) error {
 		Avatar *string      `json:"avatar"`
 		unknownWebhook
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*w = UnknownWebhook(v.unknownWebhook)

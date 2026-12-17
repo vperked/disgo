@@ -269,6 +269,23 @@ func (p Permissions) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON unmarshalls permissions into an int64.
 func (p *Permissions) UnmarshalJSON(data []byte) error {
+	// Fork: a quoted run of up to 18 digits (every permission Discord
+	// sends) is parsed in place; anything else takes the path below.
+	if n := len(data); n >= 3 && n <= 20 && data[0] == '"' && data[n-1] == '"' {
+		var v int64
+		ok := true
+		for _, c := range data[1 : n-1] {
+			if c < '0' || c > '9' {
+				ok = false
+				break
+			}
+			v = v*10 + int64(c-'0')
+		}
+		if ok {
+			*p = Permissions(v)
+			return nil
+		}
+	}
 	if bytes.Equal(data, []byte("")) || bytes.Equal(data, []byte("null")) {
 		return nil
 	}

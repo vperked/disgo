@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -50,7 +52,30 @@ func (p *ApplicationCommandPermissions) UnmarshalJSON(data []byte) error {
 		applicationCommandPermissions
 	}
 
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*p = ApplicationCommandPermissions(v.applicationCommandPermissions)
+
+	if len(v.Permissions) > 0 {
+		p.Permissions = make([]ApplicationCommandPermission, len(v.Permissions))
+		for i := range v.Permissions {
+			p.Permissions[i] = v.Permissions[i].ApplicationCommandPermission
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (p *ApplicationCommandPermissions) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationCommandPermissions ApplicationCommandPermissions
+	var v struct {
+		Permissions []UnmarshalApplicationCommandPermission `json:"permissions"`
+		applicationCommandPermissions
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*p = ApplicationCommandPermissions(v.applicationCommandPermissions)
@@ -75,7 +100,7 @@ func (p *UnmarshalApplicationCommandPermission) UnmarshalJSON(data []byte) error
 		Type ApplicationCommandPermissionType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &pType); err != nil {
+	if err := peekType(data, &pType.Type); err != nil {
 		return err
 	}
 
@@ -87,22 +112,22 @@ func (p *UnmarshalApplicationCommandPermission) UnmarshalJSON(data []byte) error
 	switch pType.Type {
 	case ApplicationCommandPermissionTypeRole:
 		var v ApplicationCommandPermissionRole
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandPermission = v
 
 	case ApplicationCommandPermissionTypeUser:
 		var v ApplicationCommandPermissionUser
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandPermission = v
 
 	case ApplicationCommandPermissionTypeChannel:
 		var v ApplicationCommandPermissionChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandPermission = v
 
 	default:
 		var v UnknownApplicationCommandPermission
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandPermission = v
 	}
 

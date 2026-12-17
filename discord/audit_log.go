@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -391,7 +393,46 @@ func (l *AuditLog) UnmarshalJSON(data []byte) error {
 		Webhooks            []UnmarshalWebhook            `json:"webhooks"`
 		auditLog
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*l = AuditLog(v.auditLog)
+
+	if v.ApplicationCommands != nil {
+		l.ApplicationCommands = make([]ApplicationCommand, len(v.ApplicationCommands))
+		for i := range v.ApplicationCommands {
+			l.ApplicationCommands[i] = v.ApplicationCommands[i].ApplicationCommand
+		}
+	}
+
+	if v.Integrations != nil {
+		l.Integrations = make([]Integration, len(v.Integrations))
+		for i := range v.Integrations {
+			l.Integrations[i] = v.Integrations[i].Integration
+		}
+	}
+
+	if v.Webhooks != nil {
+		l.Webhooks = make([]Webhook, len(v.Webhooks))
+		for i := range v.Webhooks {
+			l.Webhooks[i] = v.Webhooks[i].Webhook
+		}
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (l *AuditLog) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type auditLog AuditLog
+	var v struct {
+		ApplicationCommands []UnmarshalApplicationCommand `json:"application_commands"`
+		Integrations        []UnmarshalIntegration        `json:"integrations"`
+		Webhooks            []UnmarshalWebhook            `json:"webhooks"`
+		auditLog
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*l = AuditLog(v.auditLog)

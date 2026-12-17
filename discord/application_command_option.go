@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 
 	"github.com/disgoorg/json/v2"
@@ -64,7 +66,7 @@ func (u *UnmarshalApplicationCommandOption) UnmarshalJSON(data []byte) error {
 		Type ApplicationCommandOptionType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &oType); err != nil {
+	if err := peekType(data, &oType.Type); err != nil {
 		return err
 	}
 
@@ -76,62 +78,62 @@ func (u *UnmarshalApplicationCommandOption) UnmarshalJSON(data []byte) error {
 	switch oType.Type {
 	case ApplicationCommandOptionTypeSubCommand:
 		var v ApplicationCommandOptionSubCommand
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeSubCommandGroup:
 		var v ApplicationCommandOptionSubCommandGroup
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeString:
 		var v ApplicationCommandOptionString
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeInt:
 		var v ApplicationCommandOptionInt
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeBool:
 		var v ApplicationCommandOptionBool
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeUser:
 		var v ApplicationCommandOptionUser
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeChannel:
 		var v ApplicationCommandOptionChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeRole:
 		var v ApplicationCommandOptionRole
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeMentionable:
 		var v ApplicationCommandOptionMentionable
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeFloat:
 		var v ApplicationCommandOptionFloat
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	case ApplicationCommandOptionTypeAttachment:
 		var v ApplicationCommandOptionAttachment
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 
 	default:
 		var v UnknownApplicationCommandOption
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		applicationCommandOption = v
 	}
 
@@ -182,7 +184,31 @@ func (o *ApplicationCommandOptionSubCommand) UnmarshalJSON(data []byte) error {
 		Options []UnmarshalApplicationCommandOption `json:"options"`
 		applicationCommandOptionSubCommand
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*o = ApplicationCommandOptionSubCommand(v.applicationCommandOptionSubCommand)
+
+	if len(v.Options) > 0 {
+		o.Options = make([]ApplicationCommandOption, len(v.Options))
+		for i := range v.Options {
+			o.Options[i] = v.Options[i].ApplicationCommandOption
+		}
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (o *ApplicationCommandOptionSubCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationCommandOptionSubCommand ApplicationCommandOptionSubCommand
+	var v struct {
+		Options []UnmarshalApplicationCommandOption `json:"options"`
+		applicationCommandOptionSubCommand
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -831,7 +857,7 @@ type UnknownApplicationCommandOption struct {
 func (o *UnknownApplicationCommandOption) UnmarshalJSON(data []byte) error {
 	type unknownApplicationCommandOption UnknownApplicationCommandOption
 	var v unknownApplicationCommandOption
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*o = UnknownApplicationCommandOption(v)

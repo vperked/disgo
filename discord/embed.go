@@ -1,10 +1,10 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"time"
-
-	"github.com/disgoorg/json/v2"
 
 	"github.com/disgoorg/disgo/internal/flags"
 )
@@ -86,27 +86,48 @@ type Embed struct {
 	Components []LayoutComponent `json:"components,omitempty"`
 }
 
+// embedJSON is Embed's fields, with "components" decoded as
+// UnmarshalComponents beside them.
+type embedJSON struct {
+	Components []UnmarshalComponent `json:"components"`
+	*embedFields
+}
+
+type embedFields Embed // Embed without its methods
+
+// decodeEmbed clears e and decodes into it with decode, as upstream's
+// decode into a fresh value and copy did (Fork: in place).
+func decodeEmbed(e *Embed, decode func(v *embedJSON) error) error {
+	*e = Embed{}
+	v := embedJSON{embedFields: (*embedFields)(e)}
+	if err := decode(&v); err != nil {
+		return err
+	}
+	if len(v.Components) > 0 {
+		e.Components = unmarshalComponents(v.Components)
+	}
+	return nil
+}
+
 // UnmarshalJSON unmarshals the [Embed] from JSON. [Embed.Components] are only present on [EmbedTypeComponents] embeds.
 //
 // See: https://discord.com/developers/docs/link-previews/component-embeds
 func (e *Embed) UnmarshalJSON(data []byte) error {
-	type embed Embed
-	var v struct {
-		Components []UnmarshalComponent `json:"components"`
-		embed
+	if genDecoders && decodeEmbed(e, func(v *embedJSON) error {
+		return decodeData(data, func(d *genDecoder) error { return decodeEmbedJSON(d, v) })
+	}) == nil {
+		return nil
 	}
+	return decodeEmbed(e, func(v *embedJSON) error { return unmarshal(data, v) }) // errors as encoding/json words them
+}
 
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (e *Embed) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if genDecoders {
+		return withGenDecoder(dec, func(d *genDecoder) error { return decodeEmbedGen(d, e) })
 	}
-
-	*e = Embed(v.embed)
-
-	if len(v.Components) > 0 {
-		e.Components = unmarshalComponents(v.Components)
-	}
-
-	return nil
+	return decodeEmbed(e, func(v *embedJSON) error { return jsonv2.UnmarshalDecode(dec, v) })
 }
 
 // EmbedFlags are the flags of an [Embed] combined as a bitfield.
@@ -515,3 +536,8 @@ const (
 	// EmbedFieldPollResultVictorAnswerEmojiAnimated is whether an emoji associated with the winning answer is animated.
 	EmbedFieldPollResultVictorAnswerEmojiAnimated EmbedFieldPollResult = "victor_answer_emoji_animated"
 )
+
+// decodeEmbedGen decodes a Embed with the generated decoders, sharing d.
+func decodeEmbedGen(d *genDecoder, e *Embed) error {
+	return decodeEmbed(e, func(v *embedJSON) error { return decodeEmbedJSON(d, v) })
+}

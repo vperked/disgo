@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 
 	"github.com/disgoorg/json/v2"
@@ -25,14 +27,14 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 		rawInteraction
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
 	var cType struct {
 		Type ApplicationCommandType `json:"type"`
 	}
-	if err := json.Unmarshal(interaction.Data, &cType); err != nil {
+	if err := peekType(interaction.Data, &cType.Type); err != nil {
 		return err
 	}
 
@@ -43,17 +45,17 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ApplicationCommandTypeSlash:
 		v := SlashCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ApplicationCommandTypeUser:
 		v := UserCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ApplicationCommandTypeMessage:
 		v := MessageCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 		if interaction.GuildID != nil {
 			for id := range v.Resolved.Messages {
@@ -64,7 +66,7 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 		}
 	case ApplicationCommandTypePrimaryEntryPoint:
 		v := EntryPointCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	default:
@@ -191,7 +193,30 @@ func (d *rawSlashCommandInteractionData) UnmarshalJSON(data []byte) error {
 		Options []UnmarshalSlashCommandOption `json:"options"`
 		alias
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*d = rawSlashCommandInteractionData(v.alias)
+	if len(v.Options) > 0 {
+		d.Options = make([]internalSlashCommandOption, len(v.Options))
+		for i := range v.Options {
+			d.Options[i] = v.Options[i].internalSlashCommandOption
+		}
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *rawSlashCommandInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type alias rawSlashCommandInteractionData
+	var v struct {
+		Options []UnmarshalSlashCommandOption `json:"options"`
+		alias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -228,7 +253,49 @@ type SlashCommandInteractionData struct {
 func (d *SlashCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawSlashCommandInteractionData
 
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+	d.id = iData.ID
+	d.name = iData.Name
+	d.guildID = iData.GuildID
+	d.Resolved = iData.Resolved
+
+	d.Options = make(map[string]SlashCommandOption)
+	if len(iData.Options) > 0 {
+		flattenedOptions := iData.Options
+
+		unmarshalOption := flattenedOptions[0]
+		if option, ok := unmarshalOption.(SlashCommandOptionSubCommandGroup); ok {
+			d.SubCommandGroupName = &option.Name
+			flattenedOptions = make([]internalSlashCommandOption, len(option.Options))
+			for ii := range option.Options {
+				flattenedOptions[ii] = option.Options[ii]
+			}
+			unmarshalOption = option.Options[0]
+		}
+		if option, ok := unmarshalOption.(SlashCommandOptionSubCommand); ok {
+			d.SubCommandName = &option.Name
+
+			flattenedOptions = make([]internalSlashCommandOption, len(option.Options))
+			for i := range option.Options {
+				flattenedOptions[i] = option.Options[i]
+			}
+		}
+
+		for _, option := range flattenedOptions {
+			d.Options[option.name()] = option.(SlashCommandOption)
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *SlashCommandInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData rawSlashCommandInteractionData
+
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -624,7 +691,22 @@ type UserCommandInteractionData struct {
 // UnmarshalJSON unmarshals the [UserCommandInteractionData].
 func (d *UserCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawUserCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+	d.id = iData.ID
+	d.name = iData.Name
+	d.guildID = iData.GuildID
+	d.Resolved = iData.Resolved
+	d.targetID = iData.TargetID
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *UserCommandInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData rawUserCommandInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -700,7 +782,25 @@ type UserCommandResolved struct {
 func (r *UserCommandResolved) UnmarshalJSON(data []byte) error {
 	type userCommandResolved UserCommandResolved
 	var v userCommandResolved
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*r = UserCommandResolved(v)
+	for id, member := range r.Members {
+		if user, ok := r.Users[id]; ok {
+			member.User = user
+			r.Members[id] = member
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (r *UserCommandResolved) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type userCommandResolved UserCommandResolved
+	var v userCommandResolved
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*r = UserCommandResolved(v)
@@ -742,7 +842,22 @@ type MessageCommandInteractionData struct {
 // UnmarshalJSON unmarshals the [MessageCommandInteractionData].
 func (d *MessageCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawMessageCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+	d.id = iData.ID
+	d.name = iData.Name
+	d.guildID = iData.GuildID
+	d.Resolved = iData.Resolved
+	d.targetID = iData.TargetID
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *MessageCommandInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData rawMessageCommandInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -825,7 +940,19 @@ type EntryPointCommandInteractionData struct {
 // UnmarshalJSON unmarshals the [EntryPointCommandInteractionData].
 func (d *EntryPointCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawEntryPointCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+	d.id = iData.ID
+	d.name = iData.Name
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *EntryPointCommandInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData rawEntryPointCommandInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID

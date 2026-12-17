@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 
 	"github.com/disgoorg/json/v2"
@@ -35,7 +37,26 @@ func (e *AccessTokenResponse) UnmarshalJSON(data []byte) error {
 		Scope     string `json:"scope"`
 		accessTokenResponse
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*e = AccessTokenResponse(v.accessTokenResponse)
+	e.ExpiresIn = time.Duration(v.ExpiresIn) * time.Second
+	e.Scope = SplitScopes(v.Scope)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (e *AccessTokenResponse) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type accessTokenResponse AccessTokenResponse
+	var v struct {
+		ExpiresIn int    `json:"expires_in"`
+		Scope     string `json:"scope"`
+		accessTokenResponse
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

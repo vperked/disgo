@@ -153,6 +153,9 @@ func (l *rateLimiterImpl) extendGlobalReset(t time.Time) {
 }
 
 func (l *rateLimiterImpl) getRouteHash(endpoint *CompiledEndpoint) string {
+	if endpoint.routeKey != "" {
+		return endpoint.routeKey // fork: worked out by Compile
+	}
 	hash := endpoint.Endpoint.Method + "+" + endpoint.Endpoint.Route
 
 	if endpoint.MajorParams != "" {

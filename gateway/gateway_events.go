@@ -125,7 +125,7 @@ func (e *EventRateLimited) UnmarshalJSON(data []byte) error {
 		Meta       json.RawMessage `json:"meta"`
 	}
 
-	if err := json.Unmarshal(data, &event); err != nil {
+	if err := unmarshal(data, &event); err != nil {
 		return err
 	}
 
@@ -178,11 +178,12 @@ type EventChannelCreate struct {
 // UnmarshalJSON unmarshals the channel into a [discord.GuildChannel].
 func (e *EventChannelCreate) UnmarshalJSON(data []byte) error {
 	var v discord.UnmarshalChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
-	e.GuildChannel = v.Channel.(discord.GuildChannel)
-	return nil
+	var err error
+	e.GuildChannel, err = discord.AsGuildChannel(v.Channel) // fork: was a panic
+	return err
 }
 
 func (EventChannelCreate) messageData() {}
@@ -200,11 +201,12 @@ type EventChannelUpdate struct {
 // UnmarshalJSON unmarshals the channel into a [discord.GuildChannel].
 func (e *EventChannelUpdate) UnmarshalJSON(data []byte) error {
 	var v discord.UnmarshalChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
-	e.GuildChannel = v.Channel.(discord.GuildChannel)
-	return nil
+	var err error
+	e.GuildChannel, err = discord.AsGuildChannel(v.Channel) // fork: was a panic
+	return err
 }
 
 func (EventChannelUpdate) messageData() {}
@@ -220,11 +222,12 @@ type EventChannelDelete struct {
 // UnmarshalJSON unmarshals the channel into a [discord.GuildChannel].
 func (e *EventChannelDelete) UnmarshalJSON(data []byte) error {
 	var v discord.UnmarshalChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
-	e.GuildChannel = v.Channel.(discord.GuildChannel)
-	return nil
+	var err error
+	e.GuildChannel, err = discord.AsGuildChannel(v.Channel) // fork: was a panic
+	return err
 }
 
 func (EventChannelDelete) messageData() {}
@@ -249,7 +252,7 @@ func (c *ChannelInfo) UnmarshalJSON(data []byte) error {
 		VoiceStartTime *int64 `json:"voice_start_time,omitempty"`
 		channelInfo
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*c = ChannelInfo(v.channelInfo)
@@ -306,7 +309,7 @@ type EventThreadCreate struct {
 // UnmarshalJSON unmarshals the thread and the extra thread_member and newly_created fields.
 func (e *EventThreadCreate) UnmarshalJSON(data []byte) error {
 	var guildThread discord.GuildThread
-	if err := json.Unmarshal(data, &guildThread); err != nil {
+	if err := unmarshal(data, &guildThread); err != nil {
 		return err
 	}
 
@@ -316,7 +319,7 @@ func (e *EventThreadCreate) UnmarshalJSON(data []byte) error {
 		ThreadMember discord.ThreadMember `json:"thread_member"`
 		NewlyCreated bool                 `json:"newly_created"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -518,7 +521,7 @@ type EventMessageReactionAdd struct {
 func (e *EventMessageReactionAdd) UnmarshalJSON(data []byte) error {
 	type eventMessageReactionAdd EventMessageReactionAdd
 	var v eventMessageReactionAdd
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventMessageReactionAdd(v)
@@ -672,7 +675,7 @@ type EventGuildEmojisUpdate struct {
 func (e *EventGuildEmojisUpdate) UnmarshalJSON(data []byte) error {
 	type eventGuildEmojisUpdate EventGuildEmojisUpdate
 	var v eventGuildEmojisUpdate
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventGuildEmojisUpdate(v)
@@ -760,7 +763,7 @@ type EventGuildRoleCreate struct {
 func (e *EventGuildRoleCreate) UnmarshalJSON(data []byte) error {
 	type eventGuildRoleCreate EventGuildRoleCreate
 	var v eventGuildRoleCreate
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventGuildRoleCreate(v)
@@ -805,7 +808,7 @@ type EventGuildRoleUpdate struct {
 func (e *EventGuildRoleUpdate) UnmarshalJSON(data []byte) error {
 	type eventGuildRoleUpdate EventGuildRoleUpdate
 	var v eventGuildRoleUpdate
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventGuildRoleUpdate(v)
@@ -1180,7 +1183,7 @@ func (e *EventTypingStart) UnmarshalJSON(data []byte) error {
 		Timestamp int64 `json:"timestamp"`
 		typingStartEvent
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventTypingStart(v.typingStartEvent)
@@ -1231,7 +1234,7 @@ func (e *EventVoiceChannelEffectSend) UnmarshalJSON(data []byte) error {
 		SoundID *json.Number `json:"sound_id"`
 		eventVoiceChannelEffectSend
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventVoiceChannelEffectSend(v.eventVoiceChannelEffectSend)
@@ -1283,7 +1286,7 @@ func (e *EventVoiceChannelStartTimeUpdate) UnmarshalJSON(data []byte) error {
 		VoiceStartTime *int64 `json:"voice_start_time"`
 		eventVoiceChannelStartTimeUpdate
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventVoiceChannelStartTimeUpdate(v.eventVoiceChannelStartTimeUpdate)
@@ -1328,7 +1331,7 @@ type EventVoiceStateUpdate struct {
 func (e *EventVoiceStateUpdate) UnmarshalJSON(data []byte) error {
 	type eventVoiceStateUpdate EventVoiceStateUpdate
 	var v eventVoiceStateUpdate
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*e = EventVoiceStateUpdate(v)
@@ -1383,14 +1386,14 @@ type EventIntegrationCreate struct {
 // UnmarshalJSON unmarshals the integration into the matching [discord.Integration] type and the extra guild_id field.
 func (e *EventIntegrationCreate) UnmarshalJSON(data []byte) error {
 	var integration discord.UnmarshalIntegration
-	if err := json.Unmarshal(data, &integration); err != nil {
+	if err := unmarshal(data, &integration); err != nil {
 		return err
 	}
 
 	var v struct {
 		GuildID snowflake.ID `json:"guild_id"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1434,14 +1437,14 @@ type EventIntegrationUpdate struct {
 // UnmarshalJSON unmarshals the integration into the matching [discord.Integration] type and the extra guild_id field.
 func (e *EventIntegrationUpdate) UnmarshalJSON(data []byte) error {
 	var integration discord.UnmarshalIntegration
-	if err := json.Unmarshal(data, &integration); err != nil {
+	if err := unmarshal(data, &integration); err != nil {
 		return err
 	}
 
 	var v struct {
 		GuildID snowflake.ID `json:"guild_id"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 

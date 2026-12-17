@@ -3,9 +3,11 @@ package rest
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/snowflake/v2"
 )
 
 var (
@@ -1034,12 +1036,21 @@ type CompiledEndpoint struct {
 	URL string
 	// MajorParams are the major url params (see [MajorParameters]) and their values, joined by ':'. Used to determine the rate limit bucket.
 	MajorParams string
+
+	// Fork: the rate limiter's bucket key, worked out once by Compile
+	// (it was rebuilt twice per request); empty when built by hand.
+	routeKey string
 }
 
 // Compile compiles an [Endpoint] to a [CompiledEndpoint] with the given url params & query values.
 func (e *Endpoint) Compile(values discord.QueryValues, params ...any) *CompiledEndpoint {
-	var majorParams []string
+	// Fork: one pass over the route into one buffer, with IDs, strings and
+	// integers formatted without fmt; same result as upstream.
+	var majorParams string
 	path := e.Route
+	var b strings.Builder
+	b.Grow(len(path) + 20*len(params) + 16)
+	var scratch [24]byte
 	for _, param := range params {
 		start := strings.Index(path, "{")
 		end := strings.Index(path, "}")
@@ -1047,21 +1058,49 @@ func (e *Endpoint) Compile(values discord.QueryValues, params ...any) *CompiledE
 			break
 		}
 		paramName := path[start+1 : end]
-		paramValue := fmt.Sprint(param)
+		paramValue := formatParam(scratch[:0], param)
 		if strings.Contains(MajorParameters, paramName) {
-			majorParams = append(majorParams, paramName+"="+paramValue)
+			if majorParams != "" {
+				majorParams += ":"
+			}
+			majorParams += paramName + "=" + string(paramValue)
 		}
-		path = path[:start] + paramValue + path[end+1:]
+		b.WriteString(path[:start])
+		b.Write(paramValue)
+		path = path[end+1:]
+	}
+	b.WriteString(path)
+
+	if query := values.Encode(); query != "" {
+		b.WriteByte('?')
+		b.WriteString(query)
 	}
 
-	query := values.Encode()
-	if query != "" {
-		query = "?" + query
+	key := e.Method + "+" + e.Route
+	if majorParams != "" {
+		key += "+" + majorParams
 	}
-
 	return &CompiledEndpoint{
 		Endpoint:    e,
-		URL:         path + query,
-		MajorParams: strings.Join(majorParams, ":"),
+		URL:         b.String(),
+		MajorParams: majorParams,
+		routeKey:    key,
 	}
+}
+
+// formatParam appends param as fmt.Sprint would.
+func formatParam(b []byte, param any) []byte {
+	switch v := param.(type) {
+	case snowflake.ID:
+		return strconv.AppendUint(b, uint64(v), 10)
+	case string:
+		return append(b, v...)
+	case int:
+		return strconv.AppendInt(b, int64(v), 10)
+	case int64:
+		return strconv.AppendInt(b, v, 10)
+	case uint64:
+		return strconv.AppendUint(b, v, 10)
+	}
+	return fmt.Append(b, param)
 }

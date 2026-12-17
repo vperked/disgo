@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"iter"
 
@@ -219,7 +221,7 @@ func (u *UnmarshalComponent) UnmarshalJSON(data []byte) error {
 		Type ComponentType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &cType); err != nil {
+	if err := peekType(data, &cType.Type); err != nil {
 		return err
 	}
 
@@ -231,106 +233,106 @@ func (u *UnmarshalComponent) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ComponentTypeActionRow:
 		var v ActionRowComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeButton:
 		var v ButtonComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeStringSelectMenu:
 		var v StringSelectMenuComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeTextInput:
 		var v TextInputComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeUserSelectMenu:
 		var v UserSelectMenuComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeRoleSelectMenu:
 		var v RoleSelectMenuComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeMentionableSelectMenu:
 		var v MentionableSelectMenuComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeChannelSelectMenu:
 		var v ChannelSelectMenuComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeSection:
 		var v SectionComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeTextDisplay:
 		var v TextDisplayComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeThumbnail:
 		var v ThumbnailComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeMediaGallery:
 		var v MediaGalleryComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeFile:
 		var v FileComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeSeparator:
 		var v SeparatorComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeContainer:
 		var v ContainerComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeLabel:
 		var v LabelComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeFileUpload:
 		var v FileUploadComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeRadioGroup:
 		var v RadioGroupComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeCheckboxGroup:
 		var v CheckboxGroupComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 
 	case ComponentTypeCheckbox:
 		var v CheckboxComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 	default:
 		var v UnknownComponent
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		component = v
 	}
 	if err != nil {
@@ -411,11 +413,22 @@ func (c ActionRowComponent) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements [json.Unmarshaler].
 func (c *ActionRowComponent) UnmarshalJSON(data []byte) error {
+	return c.decode(func(v any) error { return unmarshal(data, v) })
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *ActionRowComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return c.decode(func(v any) error { return jsonv2.UnmarshalDecode(dec, v) })
+}
+
+// decode is UnmarshalJSON's body, shared with UnmarshalJSONFrom (Fork).
+func (c *ActionRowComponent) decode(decode func(v any) error) error {
 	var actionRowComponent struct {
 		ID         int                  `json:"id,omitempty"`
 		Components []UnmarshalComponent `json:"components"`
 	}
-	if err := json.Unmarshal(data, &actionRowComponent); err != nil {
+	if err := decode(&actionRowComponent); err != nil {
 		return err
 	}
 
@@ -968,12 +981,23 @@ func (c SectionComponent) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements [json.Unmarshaler].
 func (c *SectionComponent) UnmarshalJSON(data []byte) error {
+	return c.decode(func(v any) error { return unmarshal(data, v) })
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *SectionComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return c.decode(func(v any) error { return jsonv2.UnmarshalDecode(dec, v) })
+}
+
+// decode is UnmarshalJSON's body, shared with UnmarshalJSONFrom (Fork).
+func (c *SectionComponent) decode(decode func(v any) error) error {
 	var sectionComponent struct {
 		ID         int                  `json:"id,omitempty"`
 		Components []UnmarshalComponent `json:"components"`
 		Accessory  *UnmarshalComponent  `json:"accessory"`
 	}
-	if err := json.Unmarshal(data, &sectionComponent); err != nil {
+	if err := decode(&sectionComponent); err != nil {
 		return err
 	}
 
@@ -1505,13 +1529,24 @@ func (c ContainerComponent) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements [json.Unmarshaler].
 func (c *ContainerComponent) UnmarshalJSON(data []byte) error {
+	return c.decode(func(v any) error { return unmarshal(data, v) })
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *ContainerComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return c.decode(func(v any) error { return jsonv2.UnmarshalDecode(dec, v) })
+}
+
+// decode is UnmarshalJSON's body, shared with UnmarshalJSONFrom (Fork).
+func (c *ContainerComponent) decode(decode func(v any) error) error {
 	var containerComponent struct {
 		ID          int                  `json:"id,omitempty"`
 		AccentColor int                  `json:"accent_color,omitempty"`
 		Spoiler     bool                 `json:"spoiler,omitempty"`
 		Components  []UnmarshalComponent `json:"components"`
 	}
-	if err := json.Unmarshal(data, &containerComponent); err != nil {
+	if err := decode(&containerComponent); err != nil {
 		return err
 	}
 
@@ -1656,13 +1691,24 @@ func (c LabelComponent) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements [json.Unmarshaler].
 func (c *LabelComponent) UnmarshalJSON(data []byte) error {
+	return c.decode(func(v any) error { return unmarshal(data, v) })
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *LabelComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return c.decode(func(v any) error { return jsonv2.UnmarshalDecode(dec, v) })
+}
+
+// decode is UnmarshalJSON's body, shared with UnmarshalJSONFrom (Fork).
+func (c *LabelComponent) decode(decode func(v any) error) error {
 	var labelComponent struct {
 		ID          int                `json:"id,omitempty"`
 		Label       string             `json:"label"`
 		Description string             `json:"description,omitempty"`
 		Component   UnmarshalComponent `json:"component"`
 	}
-	if err := json.Unmarshal(data, &labelComponent); err != nil {
+	if err := decode(&labelComponent); err != nil {
 		return err
 	}
 
@@ -2219,7 +2265,7 @@ func (c *UnknownComponent) UnmarshalJSON(data []byte) error {
 		Type ComponentType `json:"type"`
 		ID   int           `json:"id,omitempty"`
 	}
-	if err := json.Unmarshal(data, &unknownComponent); err != nil {
+	if err := unmarshal(data, &unknownComponent); err != nil {
 		return err
 	}
 
@@ -2245,7 +2291,7 @@ func (c UnknownComponent) GetCustomID() string {
 	var data struct {
 		CustomID string `json:"custom_id"`
 	}
-	if err := json.Unmarshal(c.Data, &data); err != nil {
+	if err := unmarshal(c.Data, &data); err != nil {
 		return ""
 	}
 

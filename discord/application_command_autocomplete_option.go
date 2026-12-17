@@ -24,7 +24,7 @@ func (o *UnmarshalAutocompleteOption) UnmarshalJSON(data []byte) error {
 		Type ApplicationCommandOptionType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &oType); err != nil {
+	if err := peekType(data, &oType.Type); err != nil {
 		return err
 	}
 
@@ -36,17 +36,17 @@ func (o *UnmarshalAutocompleteOption) UnmarshalJSON(data []byte) error {
 	switch oType.Type {
 	case ApplicationCommandOptionTypeSubCommand:
 		var v AutocompleteOptionSubCommand
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		autocompleteOption = v
 
 	case ApplicationCommandOptionTypeSubCommandGroup:
 		var v AutocompleteOptionSubCommandGroup
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		autocompleteOption = v
 
 	default:
 		var v AutocompleteOption
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		autocompleteOption = v
 	}
 

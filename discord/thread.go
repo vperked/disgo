@@ -57,7 +57,7 @@ type ThreadChannelPost struct {
 // UnmarshalJSON unmarshals the [ThreadChannelPost] into its [GuildThread] and [Message].
 func (c *ThreadChannelPost) UnmarshalJSON(data []byte) error {
 	var thread GuildThread
-	if err := json.Unmarshal(data, &thread); err != nil {
+	if err := unmarshal(data, &thread); err != nil {
 		return err
 	}
 
@@ -66,7 +66,7 @@ func (c *ThreadChannelPost) UnmarshalJSON(data []byte) error {
 	var v struct {
 		Message Message `json:"message"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 

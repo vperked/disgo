@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 
 	"github.com/disgoorg/json/v2"
@@ -28,14 +30,14 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 		Data    json.RawMessage `json:"data"`
 		Message Message         `json:"message"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
 	var cType struct {
 		Type ComponentType `json:"component_type"`
 	}
-	if err := json.Unmarshal(interaction.Data, &cType); err != nil {
+	if err := unmarshal(interaction.Data, &cType); err != nil {
 		return err
 	}
 
@@ -46,32 +48,32 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ComponentTypeButton:
 		var v ButtonInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeStringSelectMenu:
 		var v StringSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeUserSelectMenu:
 		var v UserSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeRoleSelectMenu:
 		var v RoleSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeMentionableSelectMenu:
 		var v MentionableSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeChannelSelectMenu:
 		var v ChannelSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	default:
@@ -217,7 +219,18 @@ type ButtonInteractionData struct {
 // UnmarshalJSON unmarshals the [ButtonInteractionData].
 func (d *ButtonInteractionData) UnmarshalJSON(data []byte) error {
 	var v rawButtonInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.Custom
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *ButtonInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawButtonInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.Custom
@@ -283,7 +296,19 @@ type StringSelectMenuInteractionData struct {
 // UnmarshalJSON unmarshals the [StringSelectMenuInteractionData].
 func (d *StringSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v stringSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *StringSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v stringSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -337,7 +362,23 @@ type UserSelectMenuResolved struct {
 // UnmarshalJSON unmarshals the [UserSelectMenuInteractionData].
 func (d *UserSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = UserSelectMenuResolved{
+		Users:   v.Resolved.Users,
+		Members: v.Resolved.Members,
+	}
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *UserSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -420,7 +461,22 @@ type RoleSelectMenuResolved struct {
 // UnmarshalJSON unmarshals the [RoleSelectMenuInteractionData].
 func (d *RoleSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = RoleSelectMenuResolved{
+		Roles: v.Resolved.Roles,
+	}
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *RoleSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -493,7 +549,24 @@ type MentionableSelectMenuResolved struct {
 // UnmarshalJSON unmarshals the [MentionableSelectMenuInteractionData].
 func (d *MentionableSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = MentionableSelectMenuResolved{
+		Users:   v.Resolved.Users,
+		Members: v.Resolved.Members,
+		Roles:   v.Resolved.Roles,
+	}
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *MentionableSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -588,7 +661,20 @@ type ChannelSelectMenuResolved struct {
 // UnmarshalJSON unmarshals the [ChannelSelectMenuInteractionData].
 func (d *ChannelSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved.Channels = v.Resolved.Channels
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *ChannelSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID

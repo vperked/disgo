@@ -47,6 +47,10 @@ const (
 
 	// UDPTimeout is the timeout for UDP connections.
 	UDPTimeout = 30 * time.Second
+
+	// DiscoveryResend is how long IP discovery waits for an answer before
+	// sending its request again (Fork).
+	DiscoveryResend = 500 * time.Millisecond
 )
 
 // ErrDecryptionFailed is returned when the packet decryption fails.
@@ -228,25 +232,42 @@ func (u *udpConnImpl) Open(ctx context.Context, ip string, port int, ssrc uint32
 	binary.BigEndian.PutUint16(sb[2:4], 70)    // 70 = length
 	binary.BigEndian.PutUint32(sb[4:74], ssrc) // ssrc
 
-	if err = u.conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		return "", 0, fmt.Errorf("failed to set write deadline on UDPConn connection: %w", err)
+	// Fork: the request is sent again every DiscoveryResend until the answer
+	// comes, within 5 seconds (or ctx's deadline). UDP can drop either
+	// packet; upstream sent it once, so one lost packet cost the whole 5
+	// seconds and then failed the join.
+	deadline := time.Now().Add(5 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
 	}
 	defer func() {
 		_ = u.conn.SetWriteDeadline(time.Time{})
-	}()
-	if _, err = u.conn.Write(sb); err != nil {
-		return "", 0, fmt.Errorf("failed to write ssrc to UDPConn connection: %w", err)
-	}
-
-	rb := make([]byte, 74)
-	if err = u.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		return "", 0, fmt.Errorf("failed to set read deadline on UDPConn connection: %w", err)
-	}
-	defer func() {
 		_ = u.conn.SetReadDeadline(time.Time{})
 	}()
-	if _, err = u.conn.Read(rb); err != nil {
-		return "", 0, fmt.Errorf("failed to read ip discovery from UDPConn connection: %w", err)
+	rb := make([]byte, 74)
+	for {
+		if err = u.conn.SetWriteDeadline(deadline); err != nil {
+			return "", 0, fmt.Errorf("failed to set write deadline on UDPConn connection: %w", err)
+		}
+		if _, err = u.conn.Write(sb); err != nil {
+			return "", 0, fmt.Errorf("failed to write ssrc to UDPConn connection: %w", err)
+		}
+		wait := time.Now().Add(DiscoveryResend)
+		if wait.After(deadline) {
+			wait = deadline
+		}
+		if err = u.conn.SetReadDeadline(wait); err != nil {
+			return "", 0, fmt.Errorf("failed to set read deadline on UDPConn connection: %w", err)
+		}
+		_, err = u.conn.Read(rb)
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() && time.Now().Before(deadline) {
+			continue
+		}
+		if err != nil {
+			return "", 0, fmt.Errorf("failed to read ip discovery from UDPConn connection: %w", err)
+		}
+		break
 	}
 
 	if binary.BigEndian.Uint16(rb[0:2]) != 2 {
