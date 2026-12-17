@@ -16,6 +16,8 @@ type eventManagerConfig struct {
 	Logger             *slog.Logger
 	EventListeners     []EventListener
 	AsyncEventsEnabled bool
+	// Fork: see WithConcurrentDispatch.
+	ConcurrentDispatch bool
 
 	GatewayHandlers   map[gateway.EventType]GatewayEventHandler
 	HTTPServerHandler HTTPServerEventHandler
@@ -59,6 +61,16 @@ func WithListenerChan[E Event](c chan<- E) EventManagerConfigOpt {
 func WithAsyncEventsEnabled() EventManagerConfigOpt {
 	return func(config *eventManagerConfig) {
 		config.AsyncEventsEnabled = true
+	}
+}
+
+// WithConcurrentDispatch lets events from different shards reach the
+// listeners at the same time (fork). By default, as upstream, listeners run
+// one event at a time across all shards, so they need no locking of their
+// own; with this, they must be safe for concurrent use.
+func WithConcurrentDispatch() EventManagerConfigOpt {
+	return func(config *eventManagerConfig) {
+		config.ConcurrentDispatch = true
 	}
 }
 

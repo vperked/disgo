@@ -17,7 +17,7 @@ func (i *AutocompleteInteraction) UnmarshalJSON(data []byte) error {
 		rawInteraction
 		Data AutocompleteInteractionData `json:"data"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
@@ -93,7 +93,7 @@ func (d *rawAutocompleteInteractionData) UnmarshalJSON(data []byte) error {
 		Options []UnmarshalAutocompleteOption `json:"options"`
 		alias
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -120,7 +120,7 @@ type AutocompleteInteractionData struct {
 func (d *AutocompleteInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawAutocompleteInteractionData
 
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 	d.CommandID = iData.ID

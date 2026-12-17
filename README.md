@@ -1,3 +1,28 @@
+# DisGo, faster
+
+A fork of [disgo](https://github.com/disgoorg/disgo) v0.20.0 and its
+[snowflake](https://github.com/disgoorg/snowflake) package. It decodes
+gateway events about 40% faster (server joins about 45%), with results
+checked field by field against upstream. It also
+dispatches events without a lock and drops a few upstream panics.
+[FORK.md](FORK.md) lists every change, the measurements and how they are
+checked.
+
+The module paths are upstream's, so code written for disgo needs no
+changes. Add these to your `go.mod`, with a commit from the `fast` branch (`go` fills
+in the version when you give it a commit hash), or a local checkout's path:
+
+```
+replace (
+	github.com/disgoorg/disgo => github.com/vperked/disgo <version>
+	github.com/disgoorg/snowflake/v2 => github.com/vperked/disgo/snowflake <version>
+)
+```
+
+It needs Go 1.27 or later. Upstream's README follows.
+
+---
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/disgoorg/disgo.svg)](https://pkg.go.dev/github.com/disgoorg/disgo)
 [![Go Report](https://goreportcard.com/badge/github.com/disgoorg/disgo)](https://goreportcard.com/report/github.com/disgoorg/disgo)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/disgoorg/disgo)](https://golang.org/doc/devel/release.html)

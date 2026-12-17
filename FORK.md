@@ -1,0 +1,139 @@
+# What this fork changes
+
+This is [disgo](https://github.com/disgoorg/disgo) v0.20.0 with
+[snowflake](https://github.com/disgoorg/snowflake) v2.0.3 beside it in
+`snowflake/` (both Apache 2.0: `LICENSE`, `snowflake/LICENSE`). `UPSTREAM`
+records the versions. The module paths are unchanged
+(`github.com/disgoorg/disgo`, `github.com/disgoorg/snowflake/v2`), so code
+written for disgo builds against the fork unchanged: a program switches with
+`replace` lines (see README.md).
+
+Every change is listed here. Files added by the fork start with `fork_`;
+changed spots in upstream files say `Fork:`, apart from the many
+`json.Unmarshal` calls in `discord` and `gateway` that became
+`unmarshal` or `peekType` (step 3 below). The rest is byte for
+byte upstream. In git, the fork is the `fast` branch, one commit on top of
+upstream's v0.20.0 (`04b75e6`).
+
+## Faster decoding, same results
+
+The fork decodes every gateway event to exactly what upstream gives, field
+by field. It just reads the bytes fewer times. Upstream decoded each event
+about five times over: a scan to find the frame, the envelope with `"d"` as
+a raw copy (a check, a decode and a copy), then `"d"` itself (another check
+and decode). Then every channel, component, interaction and permission
+overwrite inside it was read twice more: once for its `"type"`, once in full.
+Each of those reads ran encoding/json's legacy check of the whole value
+first.
+
+- **Each frame is decoded once** (`gateway/fork_decode.go`). It is read
+  once, as before, which validates it and keeps stream transports in step.
+  Then it is decoded key by key, with `"d"` going straight into its event
+  type when `"op"` and `"t"` came first, as Discord sends them. The JSON
+  decoders are pooled.
+- **Messages decode from the stream** (`discord/message.go`): `Message`
+  implements `UnmarshalJSONFrom`, which encoding/json prefers, so a message
+  is not scanned out into bytes first.
+- **No second check** (`discord/fork_json.go`, `gateway/fork_decode.go`):
+  the `UnmarshalJSON` methods decode bytes their caller already checked, so
+  they skip encoding/json's re-check.
+- **Type peeks stop early** (`peekType`): reading a `"type"` stops at that
+  key instead of decoding the rest of the object.
+
+Equivalence is built in, not hoped for: the fast options differ from
+encoding/json's only in what happens on an error. Any error, or anything
+unusual (a frame that isn't an object, `"OP"` in capitals, an escaped
+`"type"` key), sends that value back through encoding/json or disgo's own
+decoder, so even errors come out as upstream's. The one deliberate
+difference is that an object with `"type"` twice, which Discord never sends,
+uses the first where encoding/json uses the last.
+
+`Message.UnmarshalJSON` no longer fills `RawD`. Only raw events use it, and
+with `WithEnableRawEvents` the transport decodes with upstream's decoder,
+which is kept as `gateway.UnmarshalMessageRaw`.
+
+## Other changes
+
+- **snowflake**: `ID.UnmarshalJSON` parses a quoted decimal in place,
+  twice as fast. Anything else (escapes, unquoted, errors) takes upstream's
+  path. `ID.MarshalJSON` makes one allocation instead of two and is five
+  times faster.
+- **REST** (`rest/rest_endpoints.go`): `Endpoint.Compile` builds the URL
+  in one pass, without fmt for IDs, strings and integers. It also works out
+  the rate limiter's bucket key once; upstream rebuilt that twice per
+  request.
+- **Event listeners** (`bot/event_manager.go`): the listener list is copied
+  on write, so dispatching reads it without taking a lock. A listener can
+  now add or remove listeners; upstream deadlocked. As before, listeners see
+  one event at a time across all shards. The new opt-in
+  `bot.WithConcurrentDispatch()` lets shards dispatch in parallel, for
+  listeners that are safe for concurrent use.
+- **No panics on a DM channel where a server channel was expected**
+  (`discord.AsGuildChannel`). This applies to `GUILD_CREATE`,
+  `CHANNEL_CREATE`, `CHANNEL_UPDATE`, `CHANNEL_DELETE`, `CreateGuildChannel`
+  and `GetGuildChannels`. Upstream panicked; the fork returns an error
+  wrapping `discord.ErrNotGuildChannel`.
+- `go.mod`: `go 1.27.0`, for encoding/json/jsontext and json v2. It also
+  replaces snowflake with `./snowflake` for building and testing here.
+  Programs using the fork need their own replace for it, since Go ignores a
+  dependency's replace lines.
+
+## Measured
+
+These are on an i5-11400F with Go 1.27, comparing upstream v0.20.0 with the
+fork.
+
+| | upstream | fork |
+|---|---|---|
+| Decode a chat message frame | 9.9 µs | 5.7 µs |
+| Decode a rich message (components, embeds, reply, poll) | 43.7 µs | 23.9 µs |
+| Decode an interaction | 25.7 µs | 13.9 µs |
+| Decode a GUILD_CREATE (12 channels, members, roles) | 466 µs | 258 µs |
+| Decode one text channel | 10.1 µs | 6.2 µs |
+| snowflake `UnmarshalJSON` / `MarshalJSON` | 52 / 140 ns | 24 / 26 ns |
+| Dispatch an event to 2 listeners, 12 goroutines | one lock | 1.8 ns, no lock (concurrent) |
+
+In a whole bot (gateway JSON through every handler), a chat message went
+from 13.8 µs to 7.6 µs and a server join from 497 µs to 273 µs.
+
+## Checking it
+
+```sh
+GOWORK=off go test ./...                  # disgo's tests and the fork's (fork_*_test.go)
+cd snowflake && GOWORK=off go test ./...  # snowflake's
+sh forkcheck/check.sh                     # every frame, fork against upstream
+```
+
+`forkcheck/check.sh` builds the same program twice, against this fork and
+against upstream disgo from the Go module cache or proxy. Both decode the 76
+frames in `forkcheck/frames.jsonl` (made by `frames.py`), and the script
+compares every field of every result, unexported fields included. The frames
+cover:
+
+- every channel type, permission overwrite type and component type,
+  Components v2 included;
+- every interaction type and option type;
+- rich messages;
+- about twenty other events;
+- odd input: key order, capitals, escaped keys, missing or wrong types, and
+  broken frames.
+
+It prints `same as upstream disgo v0.20.0` when nothing differs.
+
+`frames.py` leaves out two inputs Discord never sends, because upstream
+panics on them: a DM channel in `CHANNEL_CREATE` or in a server's channel
+list (the fork now returns an error there), and a subcommand group mixed
+with plain options.
+
+## Moving to a new upstream version
+
+1. Copy the new disgo over this folder. Keep `FORK.md`, `UPSTREAM`,
+   `forkcheck/`, `snowflake/` and the `fork_*` files. Note the new version
+   in `UPSTREAM`.
+2. Put back each `Fork:` change listed above. `diff -r` against the old
+   upstream version shows them all.
+3. In the `discord` and `gateway` packages, turn `json.Unmarshal(data, ...)`
+   inside `UnmarshalJSON` methods into `unmarshal(data, ...)`, and type
+   peeks into `peekType`, the same way as here.
+4. Run the three checks above. `forkcheck/check.sh` reads the upstream
+   version from `UPSTREAM`.

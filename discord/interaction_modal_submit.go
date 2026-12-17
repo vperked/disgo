@@ -21,7 +21,7 @@ func (i *ModalSubmitInteraction) UnmarshalJSON(data []byte) error {
 		Data    ModalSubmitInteractionData `json:"data"`
 		Message *Message                   `json:"message,omitempty"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
@@ -104,7 +104,7 @@ func (d *ModalSubmitInteractionData) UnmarshalJSON(data []byte) error {
 		Resolved   ResolvedData         `json:"resolved"`
 	}
 
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 

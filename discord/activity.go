@@ -52,7 +52,7 @@ func (a *Activity) UnmarshalJSON(data []byte) error {
 		CreatedAt int64 `json:"created_at"`
 		activity
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*a = Activity(v.activity)
@@ -124,7 +124,7 @@ func (a *ActivityTimestamps) UnmarshalJSON(data []byte) error {
 		Start int64 `json:"start"`
 		End   int64 `json:"end"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	a.Start = time.UnixMilli(v.Start)

@@ -77,7 +77,7 @@ func UnmarshalInteraction(data []byte) (Interaction, error) {
 		Type InteractionType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &iType); err != nil {
+	if err := peekType(data, &iType.Type); err != nil {
 		return nil, err
 	}
 
@@ -89,27 +89,27 @@ func UnmarshalInteraction(data []byte) (Interaction, error) {
 	switch iType.Type {
 	case InteractionTypePing:
 		v := PingInteraction{}
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		interaction = v
 
 	case InteractionTypeApplicationCommand:
 		v := ApplicationCommandInteraction{}
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		interaction = v
 
 	case InteractionTypeComponent:
 		v := ComponentInteraction{}
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		interaction = v
 
 	case InteractionTypeAutocomplete:
 		v := AutocompleteInteraction{}
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		interaction = v
 
 	case InteractionTypeModalSubmit:
 		v := ModalSubmitInteraction{}
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		interaction = v
 
 	default:
@@ -133,7 +133,7 @@ type ResolvedData struct {
 func (r *ResolvedData) UnmarshalJSON(data []byte) error {
 	type resolvedData ResolvedData
 	var v resolvedData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*r = ResolvedData(v)
@@ -182,11 +182,11 @@ func (c *InteractionChannel) UnmarshalJSON(data []byte) error {
 	var v struct {
 		Permissions Permissions `json:"permissions"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	var vc UnmarshalChannel
-	if err := json.Unmarshal(data, &vc); err != nil {
+	if err := unmarshal(data, &vc); err != nil {
 		return err
 	}
 	msgChannel, ok := vc.Channel.(MessageChannel)

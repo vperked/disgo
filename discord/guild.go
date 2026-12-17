@@ -250,7 +250,7 @@ func (g *GatewayGuild) UnmarshalJSON(data []byte) error {
 		Channels []UnmarshalChannel `json:"channels"`
 		gatewayGuild
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -258,7 +258,11 @@ func (g *GatewayGuild) UnmarshalJSON(data []byte) error {
 
 	g.Channels = make([]GuildChannel, len(v.Channels))
 	for i := range v.Channels {
-		g.Channels[i] = v.Channels[i].Channel.(GuildChannel)
+		c, err := AsGuildChannel(v.Channels[i].Channel) // fork: was a panic
+		if err != nil {
+			return err
+		}
+		g.Channels[i] = c
 	}
 
 	return nil
@@ -644,7 +648,7 @@ func (r *GuildMessagesSearchResult) UnmarshalJSON(data []byte) error {
 		Messages [][]Message `json:"messages"`
 		guildMessagesSearchResult
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*r = GuildMessagesSearchResult(v.guildMessagesSearchResult)

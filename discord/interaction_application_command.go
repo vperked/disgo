@@ -19,14 +19,14 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 		rawInteraction
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
 	var cType struct {
 		Type ApplicationCommandType `json:"type"`
 	}
-	if err := json.Unmarshal(interaction.Data, &cType); err != nil {
+	if err := peekType(interaction.Data, &cType.Type); err != nil {
 		return err
 	}
 
@@ -37,17 +37,17 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ApplicationCommandTypeSlash:
 		v := SlashCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ApplicationCommandTypeUser:
 		v := UserCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ApplicationCommandTypeMessage:
 		v := MessageCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 		if interaction.GuildID != nil {
 			for id := range v.Resolved.Messages {
@@ -58,7 +58,7 @@ func (i *ApplicationCommandInteraction) UnmarshalJSON(data []byte) error {
 		}
 	case ApplicationCommandTypePrimaryEntryPoint:
 		v := EntryPointCommandInteractionData{}
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	default:
@@ -167,7 +167,7 @@ func (d *rawSlashCommandInteractionData) UnmarshalJSON(data []byte) error {
 		Options []UnmarshalSlashCommandOption `json:"options"`
 		alias
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -195,7 +195,7 @@ type SlashCommandInteractionData struct {
 func (d *SlashCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawSlashCommandInteractionData
 
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -550,7 +550,7 @@ type UserCommandInteractionData struct {
 
 func (d *UserCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawUserCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -611,7 +611,7 @@ type UserCommandResolved struct {
 func (r *UserCommandResolved) UnmarshalJSON(data []byte) error {
 	type userCommandResolved UserCommandResolved
 	var v userCommandResolved
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*r = UserCommandResolved(v)
@@ -648,7 +648,7 @@ type MessageCommandInteractionData struct {
 
 func (d *MessageCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawMessageCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID
@@ -716,7 +716,7 @@ type EntryPointCommandInteractionData struct {
 
 func (d *EntryPointCommandInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawEntryPointCommandInteractionData
-	if err := json.Unmarshal(data, &iData); err != nil {
+	if err := unmarshal(data, &iData); err != nil {
 		return err
 	}
 	d.id = iData.ID

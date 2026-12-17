@@ -20,7 +20,7 @@ func (o *UnmarshalSlashCommandOption) UnmarshalJSON(data []byte) error {
 	var oType struct {
 		Type ApplicationCommandOptionType `json:"type"`
 	}
-	if err := json.Unmarshal(data, &oType); err != nil {
+	if err := peekType(data, &oType.Type); err != nil {
 		return err
 	}
 
@@ -32,17 +32,17 @@ func (o *UnmarshalSlashCommandOption) UnmarshalJSON(data []byte) error {
 	switch oType.Type {
 	case ApplicationCommandOptionTypeSubCommand:
 		var v SlashCommandOptionSubCommand
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		slashCommandOption = v
 
 	case ApplicationCommandOptionTypeSubCommandGroup:
 		var v SlashCommandOptionSubCommandGroup
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		slashCommandOption = v
 
 	default:
 		var v SlashCommandOption
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		slashCommandOption = v
 	}
 	if err != nil {

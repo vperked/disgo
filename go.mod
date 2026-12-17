@@ -1,6 +1,6 @@
 module github.com/disgoorg/disgo
 
-go 1.24.0
+go 1.27.0 // Fork: encoding/json/jsontext and json v2
 
 require (
 	github.com/disgoorg/godave v0.3.0
@@ -14,3 +14,6 @@ require (
 )
 
 require golang.org/x/sys v0.41.0 // indirect
+
+// The snowflake fork beside it (snowflake/).
+replace github.com/disgoorg/snowflake/v2 => ./snowflake

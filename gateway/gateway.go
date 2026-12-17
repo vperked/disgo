@@ -314,7 +314,7 @@ func (g *gatewayImpl) open(ctx context.Context) error {
 		return nil
 	})
 
-	t := newTransport(g.config.Compression, conn, g.config.Logger)
+	t := newTransport(g.config.Compression, conn, g.config.Logger, g.config.EnableRawEvents) // Fork: raw events decode the old way
 	g.conn = t
 	g.connMu.Unlock()
 

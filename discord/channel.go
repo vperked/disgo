@@ -167,7 +167,7 @@ func (u *UnmarshalChannel) UnmarshalJSON(data []byte) error {
 		Type ChannelType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &cType); err != nil {
+	if err := peekType(data, &cType.Type); err != nil {
 		return err
 	}
 
@@ -179,57 +179,57 @@ func (u *UnmarshalChannel) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ChannelTypeGuildText:
 		var v GuildTextChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeDM:
 		var v DMChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildVoice:
 		var v GuildVoiceChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGroupDM:
 		var v GroupDMChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildCategory:
 		var v GuildCategoryChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildNews:
 		var v GuildNewsChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildNewsThread, ChannelTypeGuildPublicThread, ChannelTypeGuildPrivateThread:
 		var v GuildThread
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildStageVoice:
 		var v GuildStageVoiceChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildForum:
 		var v GuildForumChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	case ChannelTypeGuildMedia:
 		var v GuildMediaChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 
 	default:
 		var v UnknownChannel
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		channel = v
 	}
 
@@ -266,7 +266,7 @@ type GuildTextChannel struct {
 
 func (c *GuildTextChannel) UnmarshalJSON(data []byte) error {
 	var v guildTextChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -392,7 +392,7 @@ type DMChannel struct {
 
 func (c *DMChannel) UnmarshalJSON(data []byte) error {
 	var v dmChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -464,7 +464,7 @@ type GroupDMChannel struct {
 
 func (c *GroupDMChannel) UnmarshalJSON(data []byte) error {
 	var v groupDMChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -563,7 +563,7 @@ type GuildVoiceChannel struct {
 
 func (c *GuildVoiceChannel) UnmarshalJSON(data []byte) error {
 	var v guildVoiceChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -705,7 +705,7 @@ type GuildCategoryChannel struct {
 
 func (c *GuildCategoryChannel) UnmarshalJSON(data []byte) error {
 	var v guildCategoryChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -803,7 +803,7 @@ type GuildNewsChannel struct {
 
 func (c *GuildNewsChannel) UnmarshalJSON(data []byte) error {
 	var v guildNewsChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -943,7 +943,7 @@ type GuildThread struct {
 
 func (c *GuildThread) UnmarshalJSON(data []byte) error {
 	var v guildThread
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1095,7 +1095,7 @@ type GuildStageVoiceChannel struct {
 
 func (c *GuildStageVoiceChannel) UnmarshalJSON(data []byte) error {
 	var v guildStageVoiceChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1245,7 +1245,7 @@ type GuildForumChannel struct {
 
 func (c *GuildForumChannel) UnmarshalJSON(data []byte) error {
 	var v guildForumChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1362,7 +1362,7 @@ type GuildMediaChannel struct {
 
 func (c *GuildMediaChannel) UnmarshalJSON(data []byte) error {
 	var v guildMediaChannel
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1487,7 +1487,7 @@ func (c *UnknownChannel) UnmarshalJSON(data []byte) error {
 		LastPinTimestamp     *time.Time                     `json:"last_pin_timestamp"`
 		Flags                ChannelFlags                   `json:"flags"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
@@ -1525,7 +1525,7 @@ func (c UnknownChannel) MarshalJSON() ([]byte, error) {
 
 	// Raw values rather than json.Merge, which would turn every number into a float64.
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(c.Data, &fields); err != nil {
+	if err := unmarshal(c.Data, &fields); err != nil {
 		return nil, err
 	}
 	guildID, err := json.Marshal(c.guildID)

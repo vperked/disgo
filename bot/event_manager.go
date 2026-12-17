@@ -3,6 +3,7 @@ package bot
 import (
 	"log/slog"
 	"sync"
+	"sync/atomic"
 
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/httpserver"
@@ -16,14 +17,17 @@ func NewEventManager(client *Client, opts ...EventManagerConfigOpt) EventManager
 	cfg := defaultEventManagerConfig()
 	cfg.apply(opts)
 
-	return &eventManagerImpl{
+	m := &eventManagerImpl{
 		client:             client,
 		logger:             cfg.Logger,
-		eventListeners:     cfg.EventListeners,
 		asyncEventsEnabled: cfg.AsyncEventsEnabled,
+		concurrent:         cfg.ConcurrentDispatch,
 		gatewayHandlers:    cfg.GatewayHandlers,
 		httpServerHandler:  cfg.HTTPServerHandler,
 	}
+	listeners := append([]EventListener(nil), cfg.EventListeners...)
+	m.eventListeners.Store(&listeners)
+	return m
 }
 
 // EventManager lets you listen for specific events triggered by raw Gateway events
@@ -117,10 +121,16 @@ type HTTPServerEventHandler interface {
 }
 
 type eventManagerImpl struct {
-	client             *Client
-	logger             *slog.Logger
-	eventListenerMu    sync.Mutex
-	eventListeners     []EventListener
+	client *Client
+	logger *slog.Logger
+	// Fork: listeners are copied on write, so reading them takes no lock
+	// and a listener may add or remove listeners (upstream deadlocked).
+	// Events still reach listeners one at a time (dispatchMu) unless
+	// WithConcurrentDispatch is set.
+	eventListenerMu    sync.Mutex // serialises writers
+	eventListeners     atomic.Pointer[[]EventListener]
+	dispatchMu         sync.Mutex
+	concurrent         bool
 	asyncEventsEnabled bool
 	gatewayHandlers    map[gateway.EventType]GatewayEventHandler
 	httpServerHandler  HTTPServerEventHandler
@@ -139,15 +149,17 @@ func (e *eventManagerImpl) HandleHTTPEvent(respondFunc httpserver.RespondFunc, e
 }
 
 func (e *eventManagerImpl) DispatchEvent(event Event) {
+	if !e.concurrent {
+		e.dispatchMu.Lock()
+		defer e.dispatchMu.Unlock()
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			e.logger.Error("recovered from panic in event listener", slog.Any("arg", r), slog.String("stack", string(xdebug.Stack(3))))
 			return
 		}
 	}()
-	e.eventListenerMu.Lock()
-	defer e.eventListenerMu.Unlock()
-	for _, listener := range e.eventListeners {
+	for _, listener := range *e.eventListeners.Load() {
 		if e.asyncEventsEnabled {
 			go func() {
 				defer func() {
@@ -167,18 +179,23 @@ func (e *eventManagerImpl) DispatchEvent(event Event) {
 func (e *eventManagerImpl) AddEventListeners(listeners ...EventListener) {
 	e.eventListenerMu.Lock()
 	defer e.eventListenerMu.Unlock()
-	e.eventListeners = append(e.eventListeners, listeners...)
+	old := *e.eventListeners.Load()
+	next := make([]EventListener, 0, len(old)+len(listeners))
+	next = append(append(next, old...), listeners...)
+	e.eventListeners.Store(&next)
 }
 
 func (e *eventManagerImpl) RemoveEventListeners(listeners ...EventListener) {
 	e.eventListenerMu.Lock()
 	defer e.eventListenerMu.Unlock()
+	next := append([]EventListener(nil), *e.eventListeners.Load()...)
 	for _, listener := range listeners {
-		for i, l := range e.eventListeners {
+		for i, l := range next {
 			if l == listener {
-				e.eventListeners = append(e.eventListeners[:i], e.eventListeners[i+1:]...)
+				next = append(next[:i], next[i+1:]...)
 				break
 			}
 		}
 	}
+	e.eventListeners.Store(&next)
 }

@@ -100,7 +100,7 @@ func (s *guildImpl) CreateGuildChannel(guildID snowflake.ID, guildChannelCreate 
 	var ch discord.UnmarshalChannel
 	err = s.client.Do(CreateGuildChannel.Compile(nil, guildID), guildChannelCreate, &ch, opts...)
 	if err == nil {
-		guildChannel = ch.Channel.(discord.GuildChannel)
+		guildChannel, err = discord.AsGuildChannel(ch.Channel) // fork: was a panic
 	}
 	return
 }
@@ -111,7 +111,9 @@ func (s *guildImpl) GetGuildChannels(guildID snowflake.ID, opts ...RequestOpt) (
 	if err == nil {
 		channels = make([]discord.GuildChannel, len(chs))
 		for i := range chs {
-			channels[i] = chs[i].Channel.(discord.GuildChannel)
+			if channels[i], err = discord.AsGuildChannel(chs[i].Channel); err != nil { // fork: was a panic
+				return nil, err
+			}
 		}
 	}
 	return

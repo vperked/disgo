@@ -21,14 +21,14 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 		Data    json.RawMessage `json:"data"`
 		Message Message         `json:"message"`
 	}
-	if err := json.Unmarshal(data, &interaction); err != nil {
+	if err := unmarshal(data, &interaction); err != nil {
 		return err
 	}
 
 	var cType struct {
 		Type ComponentType `json:"component_type"`
 	}
-	if err := json.Unmarshal(interaction.Data, &cType); err != nil {
+	if err := unmarshal(interaction.Data, &cType); err != nil {
 		return err
 	}
 
@@ -39,32 +39,32 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ComponentTypeButton:
 		var v ButtonInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeStringSelectMenu:
 		var v StringSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeUserSelectMenu:
 		var v UserSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeRoleSelectMenu:
 		var v RoleSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeMentionableSelectMenu:
 		var v MentionableSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	case ComponentTypeChannelSelectMenu:
 		var v ChannelSelectMenuInteractionData
-		err = json.Unmarshal(interaction.Data, &v)
+		err = unmarshal(interaction.Data, &v)
 		interactionData = v
 
 	default:
@@ -183,7 +183,7 @@ type ButtonInteractionData struct {
 
 func (d *ButtonInteractionData) UnmarshalJSON(data []byte) error {
 	var v rawButtonInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.Custom
@@ -238,7 +238,7 @@ type StringSelectMenuInteractionData struct {
 
 func (d *StringSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v stringSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -278,7 +278,7 @@ type UserSelectMenuResolved struct {
 
 func (d *UserSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -345,7 +345,7 @@ type RoleSelectMenuResolved struct {
 
 func (d *RoleSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -402,7 +402,7 @@ type MentionableSelectMenuResolved struct {
 
 func (d *MentionableSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -481,7 +481,7 @@ type ChannelSelectMenuResolved struct {
 
 func (d *ChannelSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID

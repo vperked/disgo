@@ -255,7 +255,7 @@ func (l *AuditLog) UnmarshalJSON(data []byte) error {
 		Webhooks            []UnmarshalWebhook            `json:"webhooks"`
 		auditLog
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*l = AuditLog(v.auditLog)

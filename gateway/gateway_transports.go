@@ -42,19 +42,25 @@ func (t CompressionType) String() string {
 	return string(t)
 }
 
-func newTransport(typ CompressionType, conn *websocket.Conn, logger *slog.Logger) transport {
+func newTransport(typ CompressionType, conn *websocket.Conn, logger *slog.Logger, raw bool) transport {
 	switch typ {
 	case CompressionZlibStream:
-		return newZlibStreamTransport(conn, logger)
+		t := newZlibStreamTransport(conn, logger)
+		t.raw = raw
+		return t
 	case CompressionZstdStream:
-		return newZstdStreamTransport(conn, logger)
+		t := newZstdStreamTransport(conn, logger)
+		t.raw = raw
+		return t
 	default:
 		// zlibPayloadTransport supports both compressed (using zlib)
 		// and uncompressed payloads
 		//
 		// The identify payload will state whether (some) payloads
 		// will be compressed or not
-		return newZlibPayloadTransport(conn, logger)
+		t := newZlibPayloadTransport(conn, logger)
+		t.raw = raw
+		return t
 	}
 }
 
@@ -80,6 +86,7 @@ type baseTransport struct {
 	conn   *websocket.Conn
 	logger *slog.Logger
 	closed atomic.Bool
+	raw    bool // Fork: raw events are on: keep each payload's "d" (Message.RawD)
 }
 
 // closeConn closes the underlying connection. websocket.Conn keeps returning frames it already
@@ -102,8 +109,15 @@ func (t *baseTransport) parseMessage(r io.Reader) (*Message, error) {
 		}()
 	}
 
+	// Fork (FORK.md): read the frame whole as before, then decode it in
+	// one pass, unless raw events need a copy of "d" (disgo's own path).
 	var message Message
-	err := json.NewDecoder(r).Decode(&message)
+	err := readFrame(r, func(data []byte) error {
+		if t.raw {
+			return UnmarshalMessageRaw(data, &message)
+		}
+		return decodeMessage(data, &message)
+	})
 	if err != nil {
 		t.logger.Error("error while parsing gateway message", slog.Any("err", err))
 		return nil, nil

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/disgoorg/json/v2"
-
 	"github.com/disgoorg/disgo/internal/flags"
 )
 
@@ -58,7 +56,7 @@ func (e *Embed) UnmarshalJSON(data []byte) error {
 		embed
 	}
 
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 

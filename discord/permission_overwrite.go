@@ -54,7 +54,7 @@ func (o *UnmarshalPermissionOverwrite) UnmarshalJSON(data []byte) error {
 		Type PermissionOverwriteType `json:"type"`
 	}
 
-	if err := json.Unmarshal(data, &oType); err != nil {
+	if err := peekType(data, &oType.Type); err != nil {
 		return err
 	}
 
@@ -66,17 +66,17 @@ func (o *UnmarshalPermissionOverwrite) UnmarshalJSON(data []byte) error {
 	switch oType.Type {
 	case PermissionOverwriteTypeRole:
 		var v RolePermissionOverwrite
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		overwrite = v
 
 	case PermissionOverwriteTypeMember:
 		var v MemberPermissionOverwrite
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		overwrite = v
 
 	default:
 		var v UnknownPermissionOverwrite
-		err = json.Unmarshal(data, &v)
+		err = unmarshal(data, &v)
 		overwrite = v
 	}
 

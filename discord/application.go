@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 
@@ -56,7 +55,7 @@ func (a *Application) UnmarshalJSON(data []byte) error {
 		applicationAlias
 		FlagsNew *string `json:"flags_new,omitempty"`
 	}
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 	*a = Application(v.applicationAlias)

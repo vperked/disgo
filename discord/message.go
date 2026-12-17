@@ -2,12 +2,13 @@ package discord
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"iter"
 	"strconv"
 	"time"
 
-	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/disgoorg/disgo/internal/flags"
@@ -138,27 +139,48 @@ type Message struct {
 	Nonce                Nonce                 `json:"nonce,omitempty"`
 }
 
-func (m *Message) UnmarshalJSON(data []byte) error {
-	type message Message
-	var v struct {
-		Components []UnmarshalComponent `json:"components"`
-		message
-	}
+// Fork: Message also decodes from a stream (UnmarshalJSONFrom), so the
+// decoding is shared.
+//
+// messageJSON is how a Message is decoded: its components first as
+// UnmarshalComponent, then turned into the Component interface.
+type messageJSON struct {
+	Components []UnmarshalComponent `json:"components"`
+	messageFields
+}
 
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
-	}
+type messageFields Message // Message without its methods
 
-	*m = Message(v.message)
-
+func (v *messageJSON) to(m *Message) {
+	*m = Message(v.messageFields)
 	if len(v.Components) > 0 {
 		m.Components = unmarshalComponents(v.Components)
 	}
-
 	if m.Member != nil && m.GuildID != nil {
 		m.Member.GuildID = *m.GuildID
 	}
+}
 
+func (m *Message) UnmarshalJSON(data []byte) error {
+	var v messageJSON
+	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	v.to(m)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes a Message straight from a decoder, which
+// encoding/json calls instead of UnmarshalJSON (fork, FORK.md): the
+// message is decoded once, not scanned out to bytes first and then
+// decoded from those. It decodes exactly as UnmarshalJSON, with the
+// decoder's options (encoding/json's v1 ones).
+func (m *Message) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v messageJSON
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	v.to(m)
 	return nil
 }
 
@@ -286,7 +308,7 @@ func (m *PartialMessage) UnmarshalJSON(data []byte) error {
 		partialMessage
 	}
 
-	if err := json.Unmarshal(data, &v); err != nil {
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
 
