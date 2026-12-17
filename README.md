@@ -9,15 +9,20 @@ dispatches events without a lock and drops a few upstream panics.
 checked.
 
 The module paths are upstream's, so code written for disgo needs no
-changes. Add these to your `go.mod`, with a commit from the `fast` branch (`go` fills
-in the version when you give it a commit hash), or a local checkout's path:
+changes. Add these to your `go.mod`, with a commit hash from the `fast`
+branch in place of `<commit>`, then run `go mod tidy`, which turns the hash
+into a version:
 
 ```
 replace (
-	github.com/disgoorg/disgo => github.com/vperked/disgo <version>
-	github.com/disgoorg/snowflake/v2 => github.com/vperked/disgo/snowflake <version>
+	github.com/disgoorg/disgo => github.com/vperked/disgo <commit>
+	github.com/disgoorg/snowflake/v2 => github.com/vperked/disgo/snowflake/v2 <commit>
 )
 ```
+
+snowflake's path ends in `/v2` because it is a v2 module. To use a local
+checkout instead, give its paths (`../disgo` and `../disgo/snowflake`) with
+no version.
 
 It needs Go 1.27 or later. Upstream's README follows.
 
