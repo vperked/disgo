@@ -8,6 +8,7 @@ import (
 	"iter"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/disgoorg/snowflake/v2"
 
@@ -143,31 +144,40 @@ type Message struct {
 // decoding is shared.
 //
 // messageJSON is how a Message is decoded: its components first as
-// UnmarshalComponent, then turned into the Component interface.
+// UnmarshalComponent, then turned into the Component interface. The other
+// fields decode straight into the Message (Fork: not into a copy of it,
+// 600 bytes, which was then copied over).
 type messageJSON struct {
 	Components []UnmarshalComponent `json:"components"`
-	messageFields
+	*messageFields
 }
 
 type messageFields Message // Message without its methods
 
-func (v *messageJSON) to(m *Message) {
-	*m = Message(v.messageFields)
+// decodeMessage clears m and decodes into it with decode, as upstream's
+// decode into a fresh value and copy did.
+func decodeMessage(m *Message, decode func(v *messageJSON) error) error {
+	*m = Message{}
+	v := messageJSON{messageFields: (*messageFields)(m)}
+	if err := decode(&v); err != nil {
+		return err
+	}
 	if len(v.Components) > 0 {
 		m.Components = unmarshalComponents(v.Components)
 	}
 	if m.Member != nil && m.GuildID != nil {
 		m.Member.GuildID = *m.GuildID
 	}
+	return nil
 }
 
 func (m *Message) UnmarshalJSON(data []byte) error {
-	var v messageJSON
-	if err := unmarshal(data, &v); err != nil {
-		return err
+	if genDecoders && decodeMessage(m, func(v *messageJSON) error {
+		return decodeData(data, func(d *genDecoder) error { return decodeMessageJSON(d, v) })
+	}) == nil {
+		return nil
 	}
-	v.to(m)
-	return nil
+	return decodeMessage(m, func(v *messageJSON) error { return unmarshal(data, v) }) // errors as encoding/json words them
 }
 
 // UnmarshalJSONFrom decodes a Message straight from a decoder, which
@@ -176,12 +186,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 // decoded from those. It decodes exactly as UnmarshalJSON, with the
 // decoder's options (encoding/json's v1 ones).
 func (m *Message) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	var v messageJSON
-	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
-		return err
+	if genDecoders {
+		return withGenDecoder(dec, func(d *genDecoder) error { return decodeMessageGen(d, m) })
 	}
-	v.to(m)
-	return nil
+	return decodeMessage(m, func(v *messageJSON) error { return jsonv2.UnmarshalDecode(dec, v) })
 }
 
 // AllComponents returns an [iter.Seq] of all components in the message.
@@ -455,6 +463,12 @@ func (n *Nonce) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 
+	// Fork: a plain quoted string (no escapes), as Discord sends, is taken
+	// as is: one allocation instead of two, same result as Unquote.
+	if l := len(b); l >= 2 && b[0] == '"' && b[l-1] == '"' && bytes.IndexAny(b[1:l-1], "\\\"\n") < 0 && utf8.Valid(b) {
+		*n = Nonce(b[1 : l-1])
+		return nil
+	}
 	unquoted, err := strconv.Unquote(string(b))
 	if err != nil {
 		i, err := strconv.ParseInt(string(b), 10, 64)
@@ -477,4 +491,9 @@ type ChannelPins struct {
 type MessagePin struct {
 	PinnedAt time.Time `json:"pinned_at"`
 	Message  Message   `json:"message"`
+}
+
+// decodeMessageGen decodes a Message with the generated decoders, sharing d.
+func decodeMessageGen(d *genDecoder, m *Message) error {
+	return decodeMessage(m, func(v *messageJSON) error { return decodeMessageJSON(d, v) })
 }

@@ -47,9 +47,22 @@ first.
 - **Permission overwrites decode once**: all three kinds have the same
   fields, so the fork decodes them once into the common shape and picks the
   kind, instead of peeking at `"type"` and decoding again.
+- **Messages decode in place**: a `Message` (600 bytes) is decoded
+  straight into its destination, instead of into a copy that was then
+  copied over. A plain quoted nonce (no escapes) is taken as is, where
+  upstream made an extra string first; anything else takes upstream's
+  path. Together these cut a chat message's allocations by a quarter.
 - **Permissions parse in place**: a quoted run of up to 18 digits, which is
   every permission value Discord sends, is parsed without a string
   allocation. Anything else takes upstream's path.
+- **Generated decoders** (`discord/fork_decoders_gen.go`): `Message`,
+  `Embed` and the types inside them (users, members, attachments,
+  reactions, emoji, message references, embed parts) are decoded by plain
+  Go code instead of encoding/json's reflection, which walks each struct's
+  layout field by field. A chat message frame decodes in 3.9 µs instead of
+  5.7, with the same allocations. The code is written by a generator,
+  `fork_gen_test.go`, from the types themselves. See "Generated decoders"
+  below.
 
 Equivalence is built in, not hoped for: the fast options differ from
 encoding/json's only in what happens on an error. Any error, or anything
@@ -60,6 +73,52 @@ and whatever upstream rejects, the fork rejects too; only the wording of
 some errors can differ. The one deliberate difference is that an object
 with `"type"` twice, which Discord never sends, uses the first where
 encoding/json uses the last.
+
+### Generated decoders
+
+The generated code copies encoding/json's rules with disgo's options
+(`fork_decoders.go` holds the shared helpers):
+
+- names match exactly, or else case-insensitively by `strings.EqualFold`;
+- escaped names are unescaped first, and unknown names are skipped;
+- a repeated name decodes again on top, so the last one wins;
+- `null` leaves strings, numbers, bools and structs as they were, and sets
+  pointers and slices to nil;
+- a nil slice given `[]` becomes empty, not nil;
+- numbers must be integers in range;
+- strings are unescaped, with invalid UTF-8 replaced, and short ones come
+  from a cache, as encoding/json does;
+- fields with their own `UnmarshalJSON` get the raw value, as encoding/json
+  passes it.
+
+Anything else (`time.Time`, components, maps, a value of the wrong kind) is
+handed to encoding/json before any of it is read, so it is exact by
+construction.
+
+The generator refuses a type it can't decode exactly: one with its own
+unmarshal methods, embedded fields, unusual tag options, or two names that
+match each other case-insensitively. `TestGeneratedDecodersUpToDate` fails
+while the generated file is out of date. To regenerate:
+
+```sh
+FORK_GEN=1 GOWORK=off go test -run TestGeneratedDecodersUpToDate ./discord
+```
+
+`fork_decoders_test.go` decodes every input both with the generated code
+and with encoding/json alone, through `UnmarshalJSON`, `json.Unmarshal` and
+the gateway's options. It requires both to succeed with equal values, or
+both to fail. The inputs are:
+
+- the message frames;
+- 81 edge cases: other cases, Unicode folds such as `ſ` for `s`,
+  escapes, repeats, nulls after values, wrong kinds, overflow, invalid
+  UTF-8 and broken JSON;
+- 20,000 random mutations of the message frames.
+
+`FuzzGeneratedDecoders` runs the same comparison under Go's fuzzer, which
+found no difference in over a million inputs. Planting a bug in a rule (a
+null clearing a string, no case-insensitive names, `[]` giving nil,
+overflow accepted, escapes left in) makes these tests fail.
 
 `Message.UnmarshalJSON` no longer fills `RawD`. Only raw events use it, and
 with `WithEnableRawEvents` the transport decodes with upstream's decoder,
@@ -86,13 +145,17 @@ which is kept as `gateway.UnmarshalMessageRaw`.
   `CHANNEL_CREATE`, `CHANNEL_UPDATE`, `CHANNEL_DELETE`, `CreateGuildChannel`
   and `GetGuildChannels`. Upstream panicked; the fork returns an error
   wrapping `discord.ErrNotGuildChannel`.
+- **No panics on a component where Discord doesn't allow it**, such as a
+  text display or an action row inside an action row (`discord/component.go`,
+  action rows, sections, containers and labels). Upstream panicked on a type
+  assertion; the fork returns an error wrapping
+  `discord.ErrComponentNotAllowed`.
 - **A frame that would panic is skipped, not fatal**: upstream panics on a
-  few payloads Discord shouldn't send, such as a text display inside an
-  action row or a subcommand group mixed with plain options. Nothing in the
-  gateway reader recovered, so one such frame crashed the whole program. The
-  fork turns a panic while decoding into an error wrapping
-  `gateway.ErrDecodePanic`, which the transport logs before skipping the
-  frame, as it does for any bad frame.
+  few payloads Discord shouldn't send, such as a subcommand group mixed with
+  plain options. Nothing in the gateway reader recovered, so one such frame
+  crashed the whole program. The fork turns any panic left while decoding
+  into an error wrapping `gateway.ErrDecodePanic`, which the transport logs
+  before skipping the frame, as it does for any bad frame.
 - **Compressed frames are read straight into the transport's buffer**
   (zstd-stream and zlib-stream), which keeps its storage. Upstream read each
   websocket message into a new slice and then copied it. `fork_transport_test.go`
@@ -110,16 +173,16 @@ fork.
 
 | | upstream | fork |
 |---|---|---|
-| Decode a chat message frame | 9.9 µs | 5.7 µs |
-| Decode a rich message (components, embeds, reply, poll) | 43.7 µs | 22.6 µs |
-| Decode an interaction | 25.7 µs | 12.7 µs |
-| Decode a GUILD_CREATE (12 channels, members, roles) | 466 µs | 172 µs |
+| Decode a chat message frame | 9.9 µs | 3.9 µs |
+| Decode a rich message (components, embeds, reply, poll) | 43.7 µs | 18.3 µs |
+| Decode an interaction | 25.7 µs | 12.8 µs |
+| Decode a GUILD_CREATE (12 channels, members, roles) | 466 µs | 176 µs |
 | Decode one text channel | 10.1 µs | 5.2 µs |
 | snowflake `UnmarshalJSON` / `MarshalJSON` | 52 / 140 ns | 24 / 26 ns |
 | Dispatch an event to 2 listeners, 12 goroutines | one lock | 1.8 ns, no lock (concurrent) |
 
 In a whole bot (gateway JSON through every handler), a chat message went
-from 13.8 µs to 7.5 µs and a server join from 497 µs to 183 µs.
+from 13.8 µs to 5.7 µs and a server join from 497 µs to about 185 µs.
 
 ## Checking it
 
@@ -163,5 +226,8 @@ error for both (`fork_decode_test.go`).
    that only unwraps into an inner struct (it reads `data` once) an
    `UnmarshalJSONFrom` twin, as the existing ones are (search for
    "decodes as UnmarshalJSON does").
-4. Run the three checks above. `forkcheck/check.sh` reads the upstream
+4. Regenerate the decoders (see "Generated decoders"). The generator
+   stops with a message if a type changed in a way it can't decode exactly;
+   take that type out of `genTypes`.
+5. Run the three checks above. `forkcheck/check.sh` reads the upstream
    version from `UPSTREAM`.

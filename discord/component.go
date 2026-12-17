@@ -364,7 +364,11 @@ func (c *ActionRowComponent) UnmarshalJSON(data []byte) error {
 	c.ID = actionRowComponent.ID
 	components := make([]InteractiveComponent, 0, len(actionRowComponent.Components))
 	for _, component := range actionRowComponent.Components {
-		components = append(components, component.Component.(InteractiveComponent))
+		sub, err := asComponent[InteractiveComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 	return nil
@@ -384,7 +388,11 @@ func (c *ActionRowComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	c.ID = actionRowComponent.ID
 	components := make([]InteractiveComponent, 0, len(actionRowComponent.Components))
 	for _, component := range actionRowComponent.Components {
-		components = append(components, component.Component.(InteractiveComponent))
+		sub, err := asComponent[InteractiveComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 	return nil
@@ -863,12 +871,20 @@ func (c *SectionComponent) UnmarshalJSON(data []byte) error {
 
 	components := make([]SectionSubComponent, 0, len(sectionComponent.Components))
 	for _, component := range sectionComponent.Components {
-		components = append(components, component.Component.(SectionSubComponent))
+		sub, err := asComponent[SectionSubComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 
 	if sectionComponent.Accessory != nil {
-		c.Accessory = sectionComponent.Accessory.Component.(SectionAccessoryComponent)
+		accessory, err := asComponent[SectionAccessoryComponent](sectionComponent.Accessory.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		c.Accessory = accessory
 	} else {
 		c.Accessory = nil
 	}
@@ -892,12 +908,20 @@ func (c *SectionComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 
 	components := make([]SectionSubComponent, 0, len(sectionComponent.Components))
 	for _, component := range sectionComponent.Components {
-		components = append(components, component.Component.(SectionSubComponent))
+		sub, err := asComponent[SectionSubComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 
 	if sectionComponent.Accessory != nil {
-		c.Accessory = sectionComponent.Accessory.Component.(SectionAccessoryComponent)
+		accessory, err := asComponent[SectionAccessoryComponent](sectionComponent.Accessory.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		c.Accessory = accessory
 	} else {
 		c.Accessory = nil
 	}
@@ -1350,7 +1374,11 @@ func (c *ContainerComponent) UnmarshalJSON(data []byte) error {
 
 	components := make([]ContainerSubComponent, 0, len(containerComponent.Components))
 	for _, component := range containerComponent.Components {
-		components = append(components, component.Component.(ContainerSubComponent))
+		sub, err := asComponent[ContainerSubComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 	return nil
@@ -1375,7 +1403,11 @@ func (c *ContainerComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 
 	components := make([]ContainerSubComponent, 0, len(containerComponent.Components))
 	for _, component := range containerComponent.Components {
-		components = append(components, component.Component.(ContainerSubComponent))
+		sub, err := asComponent[ContainerSubComponent](component.Component) // Fork: an error, not a panic
+		if err != nil {
+			return err
+		}
+		components = append(components, sub)
 	}
 	c.Components = components
 	return nil
@@ -1501,7 +1533,11 @@ func (c *LabelComponent) UnmarshalJSON(data []byte) error {
 	c.ID = labelComponent.ID
 	c.Label = labelComponent.Label
 	c.Description = labelComponent.Description
-	c.Component = labelComponent.Component.Component.(LabelSubComponent)
+	sub, err := asComponent[LabelSubComponent](labelComponent.Component.Component) // Fork: an error, not a panic
+	if err != nil {
+		return err
+	}
+	c.Component = sub
 	return nil
 }
 
@@ -1521,7 +1557,11 @@ func (c *LabelComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	c.ID = labelComponent.ID
 	c.Label = labelComponent.Label
 	c.Description = labelComponent.Description
-	c.Component = labelComponent.Component.Component.(LabelSubComponent)
+	sub, err := asComponent[LabelSubComponent](labelComponent.Component.Component) // Fork: an error, not a panic
+	if err != nil {
+		return err
+	}
+	c.Component = sub
 	return nil
 }
 

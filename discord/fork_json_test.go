@@ -126,3 +126,29 @@ func TestOverwritesMatchUpstream(t *testing.T) {
 		}
 	}
 }
+
+// Nonces decode as upstream's Unquote-based UnmarshalJSON did.
+func TestNonceMatchesUpstream(t *testing.T) {
+	upstream := func(b []byte) (Nonce, error) {
+		if string(b) == "null" {
+			return "", nil
+		}
+		u, err := strconv.Unquote(string(b))
+		if err != nil {
+			i, err := strconv.ParseInt(string(b), 10, 64)
+			if err != nil {
+				return "", err
+			}
+			return Nonce(strconv.FormatInt(i, 10)), nil
+		}
+		return Nonce(u), nil
+	}
+	for _, in := range []string{`"123"`, `""`, `"a b"`, `"é😀"`, "\"\xff\"", `"a\"b"`, `"a\\nb"`, "\"a\nb\"", `"A"`, `123`, `-5`, `null`, `"`, `"a"b"`, `x`} {
+		var got Nonce
+		errGot := got.UnmarshalJSON([]byte(in))
+		want, errWant := upstream([]byte(in))
+		if (errGot == nil) != (errWant == nil) || got != want {
+			t.Errorf("%q: %q, %v; upstream %q, %v", in, got, errGot, want, errWant)
+		}
+	}
+}
