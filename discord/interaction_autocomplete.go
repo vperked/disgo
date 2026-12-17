@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -108,6 +110,29 @@ func (d *rawAutocompleteInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *rawAutocompleteInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type alias rawAutocompleteInteractionData
+	var v struct {
+		Options []UnmarshalAutocompleteOption `json:"options"`
+		alias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	*d = rawAutocompleteInteractionData(v.alias)
+	if len(v.Options) > 0 {
+		d.Options = make([]internalAutocompleteOption, len(v.Options))
+		for i := range v.Options {
+			d.Options[i] = v.Options[i].internalAutocompleteOption
+		}
+	}
+
+	return nil
+}
+
 type AutocompleteInteractionData struct {
 	CommandID           snowflake.ID
 	CommandName         string
@@ -121,6 +146,47 @@ func (d *AutocompleteInteractionData) UnmarshalJSON(data []byte) error {
 	var iData rawAutocompleteInteractionData
 
 	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+	d.CommandID = iData.ID
+	d.CommandName = iData.Name
+	d.GuildID = iData.GuildID
+
+	d.Options = make(map[string]AutocompleteOption)
+	if len(iData.Options) > 0 {
+		flattenedOptions := iData.Options
+
+		unmarshalOption := flattenedOptions[0]
+		if option, ok := unmarshalOption.(AutocompleteOptionSubCommandGroup); ok {
+			d.SubCommandGroupName = &option.Name
+			flattenedOptions = make([]internalAutocompleteOption, len(option.Options))
+			for ii := range option.Options {
+				flattenedOptions[ii] = option.Options[ii]
+			}
+			unmarshalOption = option.Options[0]
+		}
+		if option, ok := unmarshalOption.(AutocompleteOptionSubCommand); ok {
+			d.SubCommandName = &option.Name
+
+			flattenedOptions = make([]internalAutocompleteOption, len(option.Options))
+			for i := range option.Options {
+				flattenedOptions[i] = option.Options[i]
+			}
+		}
+
+		for _, option := range flattenedOptions {
+			d.Options[option.name()] = option.(AutocompleteOption)
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *AutocompleteInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData rawAutocompleteInteractionData
+
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 	d.CommandID = iData.ID

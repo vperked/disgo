@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 	"time"
 
@@ -113,6 +115,33 @@ type SlashCommand struct {
 func (c *SlashCommand) UnmarshalJSON(data []byte) error {
 	var v rawSlashCommand
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.applicationID = v.ApplicationID
+	c.guildID = v.GuildID
+	c.name = v.Name
+	c.nameLocalizations = v.NameLocalizations
+	c.nameLocalized = v.NameLocalized
+	c.Description = v.Description
+	c.DescriptionLocalizations = v.DescriptionLocalizations
+	c.DescriptionLocalized = v.DescriptionLocalized
+	c.Options = v.Options
+	c.defaultMemberPermissions = v.DefaultMemberPermissions
+	c.dmPermission = v.DMPermission
+	c.nsfw = v.NSFW
+	c.integrationTypes = v.IntegrationTypes
+	c.contexts = v.Contexts
+	c.version = v.Version
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *SlashCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawSlashCommand
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -257,6 +286,29 @@ func (c *UserCommand) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *UserCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawContextCommand
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.applicationID = v.ApplicationID
+	c.guildID = v.GuildID
+	c.name = v.Name
+	c.nameLocalizations = v.NameLocalizations
+	c.nameLocalized = v.NameLocalized
+	c.defaultMemberPermissions = v.DefaultMemberPermissions
+	c.dmPermission = v.DMPermission
+	c.nsfw = v.NSFW
+	c.integrationTypes = v.IntegrationTypes
+	c.contexts = v.Contexts
+	c.version = v.Version
+	return nil
+}
+
 func (c UserCommand) MarshalJSON() ([]byte, error) {
 	return json.Marshal(rawContextCommand{
 		ID:                       c.id,
@@ -353,6 +405,29 @@ type MessageCommand struct {
 func (c *MessageCommand) UnmarshalJSON(data []byte) error {
 	var v rawContextCommand
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.applicationID = v.ApplicationID
+	c.guildID = v.GuildID
+	c.name = v.Name
+	c.nameLocalizations = v.NameLocalizations
+	c.nameLocalized = v.NameLocalized
+	c.defaultMemberPermissions = v.DefaultMemberPermissions
+	c.dmPermission = v.DMPermission
+	c.nsfw = v.NSFW
+	c.integrationTypes = v.IntegrationTypes
+	c.contexts = v.Contexts
+	c.version = v.Version
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *MessageCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawContextCommand
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -468,6 +543,30 @@ type EntryPointCommand struct {
 func (c *EntryPointCommand) UnmarshalJSON(data []byte) error {
 	var v rawEntryPointCommand
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.applicationID = v.ApplicationID
+	c.guildID = v.GuildID
+	c.name = v.Name
+	c.nameLocalizations = v.NameLocalizations
+	c.nameLocalized = v.NameLocalized
+	c.defaultMemberPermissions = v.DefaultMemberPermissions
+	c.dmPermission = v.DMPermission
+	c.nsfw = v.NSFW
+	c.integrationTypes = v.IntegrationTypes
+	c.contexts = v.Contexts
+	c.version = v.Version
+	c.Handler = v.Handler
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *EntryPointCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawEntryPointCommand
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

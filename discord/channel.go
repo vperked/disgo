@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"slices"
 	"time"
@@ -286,6 +288,30 @@ func (c *GuildTextChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildTextChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildTextChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.topic = v.Topic
+	c.nsfw = v.NSFW
+	c.lastMessageID = v.LastMessageID
+	c.rateLimitPerUser = v.RateLimitPerUser
+	c.parentID = v.ParentID
+	c.lastPinTimestamp = v.LastPinTimestamp
+	c.defaultAutoArchiveDuration = v.DefaultAutoArchiveDuration
+	c.flags = v.Flags
+	return nil
+}
+
 func (c GuildTextChannel) MarshalJSON() ([]byte, error) {
 	return json.Marshal(guildTextChannel{
 		ID:                         c.id,
@@ -403,6 +429,21 @@ func (c *DMChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *DMChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v dmChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.lastMessageID = v.LastMessageID
+	c.Recipients = v.Recipients
+	c.lastPinTimestamp = v.LastPinTimestamp
+	return nil
+}
+
 func (c DMChannel) MarshalJSON() ([]byte, error) {
 	return json.Marshal(dmChannel{
 		ID:               c.id,
@@ -465,6 +506,23 @@ type GroupDMChannel struct {
 func (c *GroupDMChannel) UnmarshalJSON(data []byte) error {
 	var v groupDMChannel
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.ownerID = v.OwnerID
+	c.name = v.Name
+	c.lastPinTimestamp = v.LastPinTimestamp
+	c.lastMessageID = v.LastMessageID
+	c.icon = v.Icon
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GroupDMChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v groupDMChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -564,6 +622,31 @@ type GuildVoiceChannel struct {
 func (c *GuildVoiceChannel) UnmarshalJSON(data []byte) error {
 	var v guildVoiceChannel
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.bitrate = v.Bitrate
+	c.UserLimit = v.UserLimit
+	c.parentID = v.ParentID
+	c.rtcRegion = v.RTCRegion
+	c.VideoQualityMode = v.VideoQualityMode
+	c.lastMessageID = v.LastMessageID
+	c.nsfw = v.NSFW
+	c.rateLimitPerUser = v.RateLimitPerUser
+	c.flags = v.Flags
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildVoiceChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildVoiceChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -718,6 +801,23 @@ func (c *GuildCategoryChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildCategoryChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildCategoryChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.flags = v.Flags
+	return nil
+}
+
 func (c GuildCategoryChannel) MarshalJSON() ([]byte, error) {
 	return json.Marshal(guildCategoryChannel{
 		ID:                   c.id,
@@ -804,6 +904,30 @@ type GuildNewsChannel struct {
 func (c *GuildNewsChannel) UnmarshalJSON(data []byte) error {
 	var v guildNewsChannel
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.topic = v.Topic
+	c.nsfw = v.NSFW
+	c.lastMessageID = v.LastMessageID
+	c.rateLimitPerUser = v.RateLimitPerUser
+	c.parentID = v.ParentID
+	c.lastPinTimestamp = v.LastPinTimestamp
+	c.defaultAutoArchiveDuration = v.DefaultAutoArchiveDuration
+	c.flags = v.Flags
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildNewsChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildNewsChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -1115,6 +1239,30 @@ func (c *GuildStageVoiceChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildStageVoiceChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildStageVoiceChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.bitrate = v.Bitrate
+	c.parentID = v.ParentID
+	c.rtcRegion = v.RTCRegion
+	c.VideoQualityMode = v.VideoQualityMode
+	c.lastMessageID = v.LastMessageID
+	c.nsfw = v.NSFW
+	c.rateLimitPerUser = v.RateLimitPerUser
+	c.flags = v.Flags
+	return nil
+}
+
 func (c GuildStageVoiceChannel) MarshalJSON() ([]byte, error) {
 	return json.Marshal(guildStageVoiceChannel{
 		ID:                   c.id,
@@ -1268,6 +1416,33 @@ func (c *GuildForumChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildForumChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildForumChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.parentID = v.ParentID
+	c.LastPostID = v.LastPostID
+	c.Topic = v.Topic
+	c.NSFW = v.NSFW
+	c.RateLimitPerUser = v.RateLimitPerUser
+	c.flags = v.Flags
+	c.AvailableTags = v.AvailableTags
+	c.DefaultReactionEmoji = v.DefaultReactionEmoji
+	c.DefaultThreadRateLimitPerUser = v.DefaultThreadRateLimitPerUser
+	c.DefaultSortOrder = v.DefaultSortOrder
+	c.DefaultForumLayout = v.DefaultForumLayout
+	return nil
+}
+
 func (c GuildForumChannel) MarshalJSON() ([]byte, error) {
 	return json.Marshal(guildForumChannel{
 		ID:                            c.id,
@@ -1363,6 +1538,32 @@ type GuildMediaChannel struct {
 func (c *GuildMediaChannel) UnmarshalJSON(data []byte) error {
 	var v guildMediaChannel
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	c.id = v.ID
+	c.guildID = v.GuildID
+	c.position = v.Position
+	c.permissionOverwrites = v.PermissionOverwrites
+	c.name = v.Name
+	c.parentID = v.ParentID
+	c.LastPostID = v.LastPostID
+	c.Topic = v.Topic
+	c.NSFW = v.NSFW
+	c.RateLimitPerUser = v.RateLimitPerUser
+	c.flags = v.Flags
+	c.AvailableTags = v.AvailableTags
+	c.DefaultReactionEmoji = v.DefaultReactionEmoji
+	c.DefaultThreadRateLimitPerUser = v.DefaultThreadRateLimitPerUser
+	c.DefaultSortOrder = v.DefaultSortOrder
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *GuildMediaChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v guildMediaChannel
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

@@ -12,8 +12,8 @@ Every change is listed here. Files added by the fork start with `fork_`;
 changed spots in upstream files say `Fork:`, apart from the many
 `json.Unmarshal` calls in `discord` and `gateway` that became
 `unmarshal` or `peekType` (step 3 below). The rest is byte for
-byte upstream. In git, the fork is the `fast` branch, one commit on top of
-upstream's v0.20.0 (`04b75e6`).
+byte upstream. In git, the fork is the `fast` branch, on top of upstream's
+v0.20.0 (`04b75e6`).
 
 ## Faster decoding, same results
 
@@ -39,14 +39,27 @@ first.
   they skip encoding/json's re-check.
 - **Type peeks stop early** (`peekType`): reading a `"type"` stops at that
   key instead of decoding the rest of the object.
+- **Wrappers decode from the stream**: 61 types decode by unwrapping into
+  an inner struct (each channel type, the layout components, interaction
+  data, `GatewayGuild`, `Embed` and more). Each now also has an
+  `UnmarshalJSONFrom` twin with the same body, so encoding/json no longer
+  scans every nesting level out into bytes before handing it over.
+- **Permission overwrites decode once**: all three kinds have the same
+  fields, so the fork decodes them once into the common shape and picks the
+  kind, instead of peeking at `"type"` and decoding again.
+- **Permissions parse in place**: a quoted run of up to 18 digits, which is
+  every permission value Discord sends, is parsed without a string
+  allocation. Anything else takes upstream's path.
 
 Equivalence is built in, not hoped for: the fast options differ from
 encoding/json's only in what happens on an error. Any error, or anything
 unusual (a frame that isn't an object, `"OP"` in capitals, an escaped
 `"type"` key), sends that value back through encoding/json or disgo's own
-decoder, so even errors come out as upstream's. The one deliberate
-difference is that an object with `"type"` twice, which Discord never sends,
-uses the first where encoding/json uses the last.
+decoder. So whatever upstream decodes, the fork decodes to the same result,
+and whatever upstream rejects, the fork rejects too; only the wording of
+some errors can differ. The one deliberate difference is that an object
+with `"type"` twice, which Discord never sends, uses the first where
+encoding/json uses the last.
 
 `Message.UnmarshalJSON` no longer fills `RawD`. Only raw events use it, and
 with `WithEnableRawEvents` the transport decodes with upstream's decoder,
@@ -73,6 +86,18 @@ which is kept as `gateway.UnmarshalMessageRaw`.
   `CHANNEL_CREATE`, `CHANNEL_UPDATE`, `CHANNEL_DELETE`, `CreateGuildChannel`
   and `GetGuildChannels`. Upstream panicked; the fork returns an error
   wrapping `discord.ErrNotGuildChannel`.
+- **A frame that would panic is skipped, not fatal**: upstream panics on a
+  few payloads Discord shouldn't send, such as a text display inside an
+  action row or a subcommand group mixed with plain options. Nothing in the
+  gateway reader recovered, so one such frame crashed the whole program. The
+  fork turns a panic while decoding into an error wrapping
+  `gateway.ErrDecodePanic`, which the transport logs before skipping the
+  frame, as it does for any bad frame.
+- **Compressed frames are read straight into the transport's buffer**
+  (zstd-stream and zlib-stream), which keeps its storage. Upstream read each
+  websocket message into a new slice and then copied it. `fork_transport_test.go`
+  runs both transports over a real websocket, with frames split across
+  messages; upstream had no transport tests.
 - `go.mod`: `go 1.27.0`, for encoding/json/jsontext and json v2. It also
   replaces snowflake with `./snowflake` for building and testing here.
   Programs using the fork need their own replace for it, since Go ignores a
@@ -86,15 +111,15 @@ fork.
 | | upstream | fork |
 |---|---|---|
 | Decode a chat message frame | 9.9 µs | 5.7 µs |
-| Decode a rich message (components, embeds, reply, poll) | 43.7 µs | 23.9 µs |
-| Decode an interaction | 25.7 µs | 13.9 µs |
-| Decode a GUILD_CREATE (12 channels, members, roles) | 466 µs | 258 µs |
-| Decode one text channel | 10.1 µs | 6.2 µs |
+| Decode a rich message (components, embeds, reply, poll) | 43.7 µs | 22.6 µs |
+| Decode an interaction | 25.7 µs | 12.7 µs |
+| Decode a GUILD_CREATE (12 channels, members, roles) | 466 µs | 172 µs |
+| Decode one text channel | 10.1 µs | 5.2 µs |
 | snowflake `UnmarshalJSON` / `MarshalJSON` | 52 / 140 ns | 24 / 26 ns |
 | Dispatch an event to 2 listeners, 12 goroutines | one lock | 1.8 ns, no lock (concurrent) |
 
 In a whole bot (gateway JSON through every handler), a chat message went
-from 13.8 µs to 7.6 µs and a server join from 497 µs to 273 µs.
+from 13.8 µs to 7.5 µs and a server join from 497 µs to 183 µs.
 
 ## Checking it
 
@@ -122,8 +147,8 @@ It prints `same as upstream disgo v0.20.0` when nothing differs.
 
 `frames.py` leaves out two inputs Discord never sends, because upstream
 panics on them: a DM channel in `CHANNEL_CREATE` or in a server's channel
-list (the fork now returns an error there), and a subcommand group mixed
-with plain options.
+list, and a subcommand group mixed with plain options. The fork returns an
+error for both (`fork_decode_test.go`).
 
 ## Moving to a new upstream version
 
@@ -134,6 +159,9 @@ with plain options.
    upstream version shows them all.
 3. In the `discord` and `gateway` packages, turn `json.Unmarshal(data, ...)`
    inside `UnmarshalJSON` methods into `unmarshal(data, ...)`, and type
-   peeks into `peekType`, the same way as here.
+   peeks into `peekType`, the same way as here. Give each `UnmarshalJSON`
+   that only unwraps into an inner struct (it reads `data` once) an
+   `UnmarshalJSONFrom` twin, as the existing ones are (search for
+   "decodes as UnmarshalJSON does").
 4. Run the three checks above. `forkcheck/check.sh` reads the upstream
    version from `UPSTREAM`.

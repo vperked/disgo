@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 
 	"github.com/disgoorg/json/v2"
@@ -251,6 +253,32 @@ func (g *GatewayGuild) UnmarshalJSON(data []byte) error {
 		gatewayGuild
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*g = GatewayGuild(v.gatewayGuild)
+
+	g.Channels = make([]GuildChannel, len(v.Channels))
+	for i := range v.Channels {
+		c, err := AsGuildChannel(v.Channels[i].Channel) // fork: was a panic
+		if err != nil {
+			return err
+		}
+		g.Channels[i] = c
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (g *GatewayGuild) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type gatewayGuild GatewayGuild
+	var v struct {
+		Channels []UnmarshalChannel `json:"channels"`
+		gatewayGuild
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 
@@ -649,6 +677,24 @@ func (r *GuildMessagesSearchResult) UnmarshalJSON(data []byte) error {
 		guildMessagesSearchResult
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*r = GuildMessagesSearchResult(v.guildMessagesSearchResult)
+	for _, inner := range v.Messages {
+		r.Messages = append(r.Messages, inner...)
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (r *GuildMessagesSearchResult) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildMessagesSearchResult GuildMessagesSearchResult
+	var v struct {
+		Messages [][]Message `json:"messages"`
+		guildMessagesSearchResult
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*r = GuildMessagesSearchResult(v.guildMessagesSearchResult)

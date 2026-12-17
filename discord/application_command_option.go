@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 
 	"github.com/disgoorg/json/v2"
@@ -148,6 +150,30 @@ func (o *ApplicationCommandOptionSubCommand) UnmarshalJSON(data []byte) error {
 		applicationCommandOptionSubCommand
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*o = ApplicationCommandOptionSubCommand(v.applicationCommandOptionSubCommand)
+
+	if len(v.Options) > 0 {
+		o.Options = make([]ApplicationCommandOption, len(v.Options))
+		for i := range v.Options {
+			o.Options[i] = v.Options[i].ApplicationCommandOption
+		}
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (o *ApplicationCommandOptionSubCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationCommandOptionSubCommand ApplicationCommandOptionSubCommand
+	var v struct {
+		Options []UnmarshalApplicationCommandOption `json:"options"`
+		applicationCommandOptionSubCommand
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

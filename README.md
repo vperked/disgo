@@ -2,11 +2,11 @@
 
 A fork of [disgo](https://github.com/disgoorg/disgo) v0.20.0 and its
 [snowflake](https://github.com/disgoorg/snowflake) package. It decodes
-gateway events about 40% faster (server joins about 45%), with results
-checked field by field against upstream. It also
-dispatches events without a lock and drops a few upstream panics.
-[FORK.md](FORK.md) lists every change, the measurements and how they are
-checked.
+gateway events 1.7 to 2 times as fast (server joins 2.7 times), with
+results checked field by field against upstream. It also dispatches events
+without a lock, and a frame that crashed upstream is logged and skipped
+instead. [FORK.md](FORK.md) lists every change, the measurements and how
+they are checked.
 
 The module paths are upstream's, so code written for disgo needs no
 changes. Add these to your `go.mod`, with a commit hash from the `fast`

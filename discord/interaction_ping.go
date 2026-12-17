@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 
 	"github.com/disgoorg/json/v2"
@@ -20,6 +22,22 @@ func (i *PingInteraction) UnmarshalJSON(data []byte) error {
 	var v rawInteraction
 
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	i.id = v.ID
+	i.applicationID = v.ApplicationID
+	i.token = v.Token
+	i.version = v.Version
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (i *PingInteraction) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawInteraction
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

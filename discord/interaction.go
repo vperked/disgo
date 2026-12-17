@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"time"
 
@@ -134,6 +136,24 @@ func (r *ResolvedData) UnmarshalJSON(data []byte) error {
 	type resolvedData ResolvedData
 	var v resolvedData
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*r = ResolvedData(v)
+	for id, member := range r.Members {
+		if user, ok := r.Users[id]; ok {
+			member.User = user
+			r.Members[id] = member
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (r *ResolvedData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type resolvedData ResolvedData
+	var v resolvedData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*r = ResolvedData(v)

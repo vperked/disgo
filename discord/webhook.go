@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 	"time"
 
@@ -111,6 +113,26 @@ func (w *IncomingWebhook) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *IncomingWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type incomingWebhook IncomingWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		incomingWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*w = IncomingWebhook(v.incomingWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
 func (w IncomingWebhook) MarshalJSON() ([]byte, error) {
 	type incomingWebhook IncomingWebhook
 	return json.Marshal(struct {
@@ -198,6 +220,26 @@ func (w *ChannelFollowerWebhook) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *ChannelFollowerWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type channelFollowerWebhook ChannelFollowerWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		channelFollowerWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*w = ChannelFollowerWebhook(v.channelFollowerWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
 func (w ChannelFollowerWebhook) MarshalJSON() ([]byte, error) {
 	type channelFollowerWebhook ChannelFollowerWebhook
 	return json.Marshal(struct {
@@ -273,6 +315,26 @@ func (w *ApplicationWebhook) UnmarshalJSON(data []byte) error {
 		applicationWebhook
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*w = ApplicationWebhook(v.applicationWebhook)
+	w.id = v.ID
+	w.name = v.Name
+	w.avatar = v.Avatar
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (w *ApplicationWebhook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationWebhook ApplicationWebhook
+	var v struct {
+		ID     snowflake.ID `json:"id"`
+		Name   string       `json:"name"`
+		Avatar *string      `json:"avatar"`
+		applicationWebhook
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*w = ApplicationWebhook(v.applicationWebhook)

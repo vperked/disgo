@@ -112,8 +112,9 @@ func (t *baseTransport) parseMessage(r io.Reader) (*Message, error) {
 	// Fork (FORK.md): read the frame whole as before, then decode it in
 	// one pass, unless raw events need a copy of "d" (disgo's own path).
 	var message Message
-	err := readFrame(r, func(data []byte) error {
+	err := readFrame(r, func(data []byte) (err error) {
 		if t.raw {
+			defer recoverDecode(&err) // Fork: log and skip, don't crash
 			return UnmarshalMessageRaw(data, &message)
 		}
 		return decodeMessage(data, &message)
@@ -172,6 +173,30 @@ func (r *pipeBuffer) Reset() {
 	r.buffer.Reset()
 }
 
+// readBinary appends the next websocket message to buf, which must be
+// binary (Fork: read straight into buf, which keeps its storage, instead
+// of into a new slice per message and then copied). On an error nothing
+// is appended, as before.
+func (t *baseTransport) readBinary(buf *pipeBuffer) (int64, error) {
+	mt, r, err := t.conn.NextReader()
+	if err != nil {
+		return 0, err
+	}
+	if t.closed.Load() {
+		return 0, net.ErrClosed
+	}
+	if mt != websocket.BinaryMessage {
+		return 0, fmt.Errorf("expected binary message, received %d", mt)
+	}
+	before := buf.buffer.Len()
+	n, err := buf.buffer.ReadFrom(r)
+	if err != nil {
+		buf.buffer.Truncate(before)
+		return 0, err
+	}
+	return n, nil
+}
+
 // zstdStreamTransport implements zstd-stream compression.
 // See https://discord.com/developers/docs/events/gateway#zstdstream
 type zstdStreamTransport struct {
@@ -192,20 +217,11 @@ func newZstdStreamTransport(conn *websocket.Conn, logger *slog.Logger) *zstdStre
 }
 
 func (t *zstdStreamTransport) ReceiveMessage() (*Message, error) {
-	mt, data, err := t.conn.ReadMessage()
-	if err != nil {
+	if _, err := t.readBinary(t.buffer); err != nil {
 		return nil, err
 	}
-	if t.closed.Load() {
-		return nil, net.ErrClosed
-	}
 
-	if mt != websocket.BinaryMessage {
-		return nil, fmt.Errorf("expected binary message, received %d", mt)
-	}
-
-	t.buffer.Write(data)
-
+	var err error
 	if t.inflator == nil {
 		t.inflator, err = zstd.NewReader(t.buffer, zstd.WithDecoderConcurrency(1))
 		if err != nil {
@@ -257,20 +273,12 @@ func isFrameEnd(data []byte) bool {
 
 func (t *zlibStreamTransport) ReceiveMessage() (*Message, error) {
 	for {
-		mt, data, err := t.conn.ReadMessage()
+		n, err := t.readBinary(t.buffer)
 		if err != nil {
 			return nil, err
 		}
-		if t.closed.Load() {
-			return nil, net.ErrClosed
-		}
-		if mt != websocket.BinaryMessage {
-			return nil, fmt.Errorf("expected binary message, received %d", mt)
-		}
-
-		t.buffer.Write(data)
-
-		if isFrameEnd(data) {
+		// The frame's last 4 bytes are the buffer's (n counts them).
+		if n >= 4 && isFrameEnd(t.buffer.buffer.Bytes()) {
 			break
 		}
 	}

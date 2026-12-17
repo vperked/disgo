@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 
 	"github.com/disgoorg/json/v2"
@@ -53,6 +55,22 @@ func (a *Activity) UnmarshalJSON(data []byte) error {
 		activity
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*a = Activity(v.activity)
+	a.CreatedAt = time.UnixMilli(v.CreatedAt)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (a *Activity) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type activity Activity
+	var v struct {
+		CreatedAt int64 `json:"created_at"`
+		activity
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*a = Activity(v.activity)
@@ -125,6 +143,21 @@ func (a *ActivityTimestamps) UnmarshalJSON(data []byte) error {
 		End   int64 `json:"end"`
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	a.Start = time.UnixMilli(v.Start)
+	a.End = time.UnixMilli(v.End)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (a *ActivityTimestamps) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v struct {
+		Start int64 `json:"start"`
+		End   int64 `json:"end"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	a.Start = time.UnixMilli(v.Start)

@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 
 	"github.com/disgoorg/json/v2"
@@ -190,6 +192,17 @@ func (d *ButtonInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *ButtonInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v rawButtonInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	d.customID = v.Custom
+	return nil
+}
+
 func (d *ButtonInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(rawButtonInteractionData{
 		Custom: d.customID,
@@ -246,6 +259,18 @@ func (d *StringSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *StringSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v stringSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Values = v.Values
+	return nil
+}
+
 func (d StringSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(stringSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -279,6 +304,22 @@ type UserSelectMenuResolved struct {
 func (d *UserSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = UserSelectMenuResolved{
+		Users:   v.Resolved.Users,
+		Members: v.Resolved.Members,
+	}
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *UserSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -356,6 +397,21 @@ func (d *RoleSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *RoleSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = RoleSelectMenuResolved{
+		Roles: v.Resolved.Roles,
+	}
+	d.Values = v.Values
+	return nil
+}
+
 func (d RoleSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(snowflakeSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -403,6 +459,23 @@ type MentionableSelectMenuResolved struct {
 func (d *MentionableSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved = MentionableSelectMenuResolved{
+		Users:   v.Resolved.Users,
+		Members: v.Resolved.Members,
+		Roles:   v.Resolved.Roles,
+	}
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *MentionableSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID
@@ -482,6 +555,19 @@ type ChannelSelectMenuResolved struct {
 func (d *ChannelSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	d.Resolved.Channels = v.Resolved.Channels
+	d.Values = v.Values
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *ChannelSelectMenuInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v snowflakeSelectMenuInteractionData
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	d.customID = v.CustomID

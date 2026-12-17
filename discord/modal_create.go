@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"slices"
 )
 
@@ -28,6 +30,28 @@ func (m *ModalCreate) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*m = ModalCreate(v.modalCreate)
+
+	if len(v.Components) > 0 {
+		m.Components = unmarshalComponents(v.Components)
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (m *ModalCreate) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type modalCreate ModalCreate
+	var v struct {
+		Components []UnmarshalComponent `json:"components"`
+		modalCreate
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

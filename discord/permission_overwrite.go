@@ -1,6 +1,9 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+
 	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -50,42 +53,36 @@ type UnmarshalPermissionOverwrite struct {
 }
 
 func (o *UnmarshalPermissionOverwrite) UnmarshalJSON(data []byte) error {
-	var oType struct {
-		Type PermissionOverwriteType `json:"type"`
-	}
-
-	if err := peekType(data, &oType.Type); err != nil {
+	// Fork: every kind of overwrite has the same fields (Unknown has them
+	// all), so decode once and pick the kind, instead of peeking at "type"
+	// and decoding again.
+	var v UnknownPermissionOverwrite
+	if err := unmarshal(data, &v); err != nil {
 		return err
 	}
-
-	var (
-		overwrite PermissionOverwrite
-		err       error
-	)
-
-	switch oType.Type {
-	case PermissionOverwriteTypeRole:
-		var v RolePermissionOverwrite
-		err = unmarshal(data, &v)
-		overwrite = v
-
-	case PermissionOverwriteTypeMember:
-		var v MemberPermissionOverwrite
-		err = unmarshal(data, &v)
-		overwrite = v
-
-	default:
-		var v UnknownPermissionOverwrite
-		err = unmarshal(data, &v)
-		overwrite = v
-	}
-
-	if err != nil {
-		return err
-	}
-
-	o.PermissionOverwrite = overwrite
+	o.PermissionOverwrite = v.overwrite()
 	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream (Fork).
+func (o *UnmarshalPermissionOverwrite) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var v UnknownPermissionOverwrite
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	o.PermissionOverwrite = v.overwrite()
+	return nil
+}
+
+// overwrite returns o as the kind its type names (Fork).
+func (o UnknownPermissionOverwrite) overwrite() PermissionOverwrite {
+	switch o.OverwriteType {
+	case PermissionOverwriteTypeRole:
+		return RolePermissionOverwrite{RoleID: o.OverwriteID, Allow: o.Allow, Deny: o.Deny}
+	case PermissionOverwriteTypeMember:
+		return MemberPermissionOverwrite{UserID: o.OverwriteID, Allow: o.Allow, Deny: o.Deny}
+	}
+	return o
 }
 
 type RolePermissionOverwrite struct {

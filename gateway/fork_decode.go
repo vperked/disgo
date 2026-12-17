@@ -19,6 +19,7 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -111,8 +112,14 @@ func readFrame(r io.Reader, decode func([]byte) error) error {
 // Any error, or a frame it doesn't expect, goes to disgo's own decoder
 // (UnmarshalMessageRaw), so the result and errors are always exactly what
 // disgo's would be; RawD stays empty either way.
-func decodeMessage(data []byte, e *Message) error {
-	if decodeMessageFast(data, e) == nil {
+//
+// A panic while decoding (upstream disgo panics on a few payloads Discord
+// shouldn't send, such as a text display inside an action row) becomes an
+// error wrapping ErrDecodePanic, so the transport logs and skips the frame
+// instead of the program crashing.
+func decodeMessage(data []byte, e *Message) (err error) {
+	defer recoverDecode(&err)
+	if fastDecode(data, e) == nil {
 		return nil
 	}
 	var m Message
@@ -122,6 +129,27 @@ func decodeMessage(data []byte, e *Message) error {
 	m.RawD = nil
 	*e = m
 	return nil
+}
+
+// ErrDecodePanic is wrapped by the error for a frame whose decoding
+// panicked (Fork).
+var ErrDecodePanic = errors.New("gateway: decoding the frame panicked")
+
+func recoverDecode(err *error) {
+	if r := recover(); r != nil {
+		*err = fmt.Errorf("%w: %v", ErrDecodePanic, r)
+	}
+}
+
+// fastDecode is decodeMessageFast, with a panic sending the frame to
+// disgo's own decoder like any other error.
+func fastDecode(data []byte, e *Message) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errSlowPath
+		}
+	}()
+	return decodeMessageFast(data, e)
 }
 
 func decodeMessageFast(data []byte, e *Message) error {

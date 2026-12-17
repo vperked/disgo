@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"slices"
 	"strconv"
@@ -56,6 +58,29 @@ func (a *Application) UnmarshalJSON(data []byte) error {
 		FlagsNew *string `json:"flags_new,omitempty"`
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*a = Application(v.applicationAlias)
+
+	if v.FlagsNew != nil {
+		flagsNew, err := strconv.ParseInt(*v.FlagsNew, 10, 64)
+		if err != nil {
+			return err
+		}
+		a.Flags = ApplicationFlags(flagsNew)
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (a *Application) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationAlias Application
+	var v struct {
+		applicationAlias
+		FlagsNew *string `json:"flags_new,omitempty"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*a = Application(v.applicationAlias)

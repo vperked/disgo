@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -68,6 +69,60 @@ func BenchmarkUnmarshalChannel(b *testing.B) {
 		var c UnmarshalChannel
 		if err := json.Unmarshal(data, &c); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// Permissions parse as upstream's UnmarshalJSON did.
+func TestPermissionsMatchUpstream(t *testing.T) {
+	upstream := func(data []byte) (Permissions, error) {
+		if string(data) == "" || string(data) == "null" {
+			return 0, nil
+		}
+		str, _ := strconv.Unquote(string(data))
+		v, err := strconv.ParseInt(str, 10, 64)
+		return Permissions(v), err
+	}
+	for _, in := range []string{`"0"`, `"8"`, `"2251799813685247"`, `"999999999999999999"`, `"9223372036854775807"`, `"9223372036854775808"`,
+		`"-1"`, `"+5"`, `""`, `"1a"`, `"1"`, `null`, `123`, `"00012"`} {
+		var got Permissions
+		errGot := got.UnmarshalJSON([]byte(in))
+		want, errWant := upstream([]byte(in))
+		if (errGot == nil) != (errWant == nil) || (errGot == nil && got != want) {
+			t.Errorf("%s: %d, %v; upstream %d, %v", in, got, errGot, want, errWant)
+		}
+	}
+}
+
+// Overwrites of every kind decode to the kind upstream gave.
+func TestOverwritesMatchUpstream(t *testing.T) {
+	for _, in := range []string{`{"id":"1","type":0,"allow":"8","deny":"0"}`, `{"type":1,"id":"7","allow":"0","deny":"1024"}`,
+		`{"id":"9","type":5,"allow":"1","deny":"2"}`, `{"id":"3","allow":"1"}`} {
+		var got UnmarshalPermissionOverwrite
+		if err := json.Unmarshal([]byte(in), &got); err != nil {
+			t.Fatal(err)
+		}
+		var typ struct {
+			Type PermissionOverwriteType `json:"type"`
+		}
+		_ = json.Unmarshal([]byte(in), &typ)
+		var want PermissionOverwrite
+		switch typ.Type {
+		case PermissionOverwriteTypeRole:
+			var v RolePermissionOverwrite
+			_ = json.Unmarshal([]byte(in), &v)
+			want = v
+		case PermissionOverwriteTypeMember:
+			var v MemberPermissionOverwrite
+			_ = json.Unmarshal([]byte(in), &v)
+			want = v
+		default:
+			var v UnknownPermissionOverwrite
+			_ = json.Unmarshal([]byte(in), &v)
+			want = v
+		}
+		if !reflect.DeepEqual(got.PermissionOverwrite, want) {
+			t.Errorf("%s: %#v, want %#v", in, got.PermissionOverwrite, want)
 		}
 	}
 }

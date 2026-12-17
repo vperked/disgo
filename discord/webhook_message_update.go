@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
 	"slices"
@@ -45,6 +47,29 @@ func (m *WebhookMessageUpdate) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*m = WebhookMessageUpdate(v.webhookMessageUpdate)
+
+	if v.Components != nil && len(*v.Components) > 0 {
+		components := unmarshalComponents(*v.Components)
+		m.Components = &components
+	}
+
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (m *WebhookMessageUpdate) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type webhookMessageUpdate WebhookMessageUpdate
+	var v struct {
+		Components *[]UnmarshalComponent `json:"components"`
+		webhookMessageUpdate
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 

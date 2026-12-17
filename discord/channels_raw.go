@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 
 	"github.com/disgoorg/snowflake/v2"
@@ -55,6 +57,22 @@ func (t *guildTextChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildTextChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildTextChannelAlias guildTextChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildTextChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*t = guildTextChannel(v.guildTextChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
 type guildNewsChannel struct {
 	ID                         snowflake.ID          `json:"id"`
 	Type                       ChannelType           `json:"type"`
@@ -79,6 +97,22 @@ func (t *guildNewsChannel) UnmarshalJSON(data []byte) error {
 		guildNewsChannelAlias
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*t = guildNewsChannel(v.guildNewsChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildNewsChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildNewsChannelAlias guildNewsChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildNewsChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*t = guildNewsChannel(v.guildNewsChannelAlias)
@@ -129,6 +163,22 @@ func (t *guildCategoryChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildCategoryChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildCategoryChannelAlias guildCategoryChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildCategoryChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*t = guildCategoryChannel(v.guildCategoryChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
 type guildVoiceChannel struct {
 	ID                   snowflake.ID          `json:"id"`
 	Type                 ChannelType           `json:"type"`
@@ -161,6 +211,22 @@ func (t *guildVoiceChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildVoiceChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildVoiceChannelAlias guildVoiceChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildVoiceChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*t = guildVoiceChannel(v.guildVoiceChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
 type guildStageVoiceChannel struct {
 	ID                   snowflake.ID          `json:"id"`
 	Type                 ChannelType           `json:"type"`
@@ -186,6 +252,22 @@ func (t *guildStageVoiceChannel) UnmarshalJSON(data []byte) error {
 		guildStageVoiceChannelAlias
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*t = guildStageVoiceChannel(v.guildStageVoiceChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildStageVoiceChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildStageVoiceChannelAlias guildStageVoiceChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildStageVoiceChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*t = guildStageVoiceChannel(v.guildStageVoiceChannelAlias)
@@ -229,6 +311,22 @@ func (t *guildForumChannel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildForumChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildForumChannelAlias guildForumChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildForumChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
+		return err
+	}
+	*t = guildForumChannel(v.guildForumChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
 type guildMediaChannel struct {
 	ID                            snowflake.ID          `json:"id"`
 	Type                          ChannelType           `json:"type"`
@@ -257,6 +355,22 @@ func (t *guildMediaChannel) UnmarshalJSON(data []byte) error {
 		guildMediaChannelAlias
 	}
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*t = guildMediaChannel(v.guildMediaChannelAlias)
+	t.PermissionOverwrites = parsePermissionOverwrites(v.PermissionOverwrites)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (t *guildMediaChannel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type guildMediaChannelAlias guildMediaChannel
+	var v struct {
+		PermissionOverwrites []UnmarshalPermissionOverwrite `json:"permission_overwrites"`
+		guildMediaChannelAlias
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*t = guildMediaChannel(v.guildMediaChannelAlias)

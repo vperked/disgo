@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"github.com/disgoorg/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -37,6 +39,29 @@ func (p *ApplicationCommandPermissions) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := unmarshal(data, &v); err != nil {
+		return err
+	}
+	*p = ApplicationCommandPermissions(v.applicationCommandPermissions)
+
+	if len(v.Permissions) > 0 {
+		p.Permissions = make([]ApplicationCommandPermission, len(v.Permissions))
+		for i := range v.Permissions {
+			p.Permissions[i] = v.Permissions[i].ApplicationCommandPermission
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (p *ApplicationCommandPermissions) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type applicationCommandPermissions ApplicationCommandPermissions
+	var v struct {
+		Permissions []UnmarshalApplicationCommandPermission `json:"permissions"`
+		applicationCommandPermissions
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &v); err != nil {
 		return err
 	}
 	*p = ApplicationCommandPermissions(v.applicationCommandPermissions)

@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"iter"
 
@@ -356,6 +358,26 @@ func (c *ActionRowComponent) UnmarshalJSON(data []byte) error {
 		Components []UnmarshalComponent `json:"components"`
 	}
 	if err := unmarshal(data, &actionRowComponent); err != nil {
+		return err
+	}
+
+	c.ID = actionRowComponent.ID
+	components := make([]InteractiveComponent, 0, len(actionRowComponent.Components))
+	for _, component := range actionRowComponent.Components {
+		components = append(components, component.Component.(InteractiveComponent))
+	}
+	c.Components = components
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *ActionRowComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var actionRowComponent struct {
+		ID         int                  `json:"id,omitempty"`
+		Components []UnmarshalComponent `json:"components"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &actionRowComponent); err != nil {
 		return err
 	}
 
@@ -854,6 +876,35 @@ func (c *SectionComponent) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *SectionComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var sectionComponent struct {
+		ID         int                  `json:"id,omitempty"`
+		Components []UnmarshalComponent `json:"components"`
+		Accessory  *UnmarshalComponent  `json:"accessory"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &sectionComponent); err != nil {
+		return err
+	}
+
+	c.ID = sectionComponent.ID
+
+	components := make([]SectionSubComponent, 0, len(sectionComponent.Components))
+	for _, component := range sectionComponent.Components {
+		components = append(components, component.Component.(SectionSubComponent))
+	}
+	c.Components = components
+
+	if sectionComponent.Accessory != nil {
+		c.Accessory = sectionComponent.Accessory.Component.(SectionAccessoryComponent)
+	} else {
+		c.Accessory = nil
+	}
+
+	return nil
+}
+
 func (SectionComponent) Type() ComponentType {
 	return ComponentTypeSection
 }
@@ -1305,6 +1356,31 @@ func (c *ContainerComponent) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *ContainerComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var containerComponent struct {
+		ID          int                  `json:"id,omitempty"`
+		AccentColor int                  `json:"accent_color,omitempty"`
+		Spoiler     bool                 `json:"spoiler,omitempty"`
+		Components  []UnmarshalComponent `json:"components"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &containerComponent); err != nil {
+		return err
+	}
+
+	c.ID = containerComponent.ID
+	c.AccentColor = containerComponent.AccentColor
+	c.Spoiler = containerComponent.Spoiler
+
+	components := make([]ContainerSubComponent, 0, len(containerComponent.Components))
+	for _, component := range containerComponent.Components {
+		components = append(components, component.Component.(ContainerSubComponent))
+	}
+	c.Components = components
+	return nil
+}
+
 func (ContainerComponent) Type() ComponentType {
 	return ComponentTypeContainer
 }
@@ -1419,6 +1495,26 @@ func (c *LabelComponent) UnmarshalJSON(data []byte) error {
 		Component   UnmarshalComponent `json:"component"`
 	}
 	if err := unmarshal(data, &labelComponent); err != nil {
+		return err
+	}
+
+	c.ID = labelComponent.ID
+	c.Label = labelComponent.Label
+	c.Description = labelComponent.Description
+	c.Component = labelComponent.Component.Component.(LabelSubComponent)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *LabelComponent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var labelComponent struct {
+		ID          int                `json:"id,omitempty"`
+		Label       string             `json:"label"`
+		Description string             `json:"description,omitempty"`
+		Component   UnmarshalComponent `json:"component"`
+	}
+	if err := jsonv2.UnmarshalDecode(dec, &labelComponent); err != nil {
 		return err
 	}
 

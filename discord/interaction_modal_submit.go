@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"iter"
 
 	"github.com/disgoorg/json/v2"
@@ -105,6 +107,31 @@ func (d *ModalSubmitInteractionData) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := unmarshal(data, &iData); err != nil {
+		return err
+	}
+
+	d.CustomID = iData.CustomID
+
+	components := make([]LayoutComponent, 0, len(iData.Components))
+	for _, containerComponent := range iData.Components {
+		components = append(components, containerComponent.Component.(LayoutComponent))
+	}
+	d.Components = components
+
+	d.Resolved = iData.Resolved
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (d *ModalSubmitInteractionData) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	var iData struct {
+		CustomID   string               `json:"custom_id"`
+		Components []UnmarshalComponent `json:"components"`
+		Resolved   ResolvedData         `json:"resolved"`
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &iData); err != nil {
 		return err
 	}
 

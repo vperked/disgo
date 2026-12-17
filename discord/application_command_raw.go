@@ -1,6 +1,8 @@
 package discord
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -32,6 +34,30 @@ func (c *rawSlashCommand) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := unmarshal(data, &sc); err != nil {
+		return err
+	}
+
+	*c = rawSlashCommand(sc.alias)
+
+	if len(sc.Options) > 0 {
+		c.Options = make([]ApplicationCommandOption, len(sc.Options))
+		for i := range sc.Options {
+			c.Options[i] = sc.Options[i].ApplicationCommandOption
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSONFrom decodes as UnmarshalJSON does, from the stream
+// (Fork: encoding/json prefers it, so the value isn't scanned out first).
+func (c *rawSlashCommand) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	type alias rawSlashCommand
+	var sc struct {
+		Options []UnmarshalApplicationCommandOption `json:"options,omitempty"`
+		alias
+	}
+
+	if err := jsonv2.UnmarshalDecode(dec, &sc); err != nil {
 		return err
 	}
 
